@@ -4,9 +4,17 @@ import type {
   AgentStartOptions,
   ApprovalDecision,
   CanonicalEvent,
+  EffortLevel,
+  ModelOption,
   ProviderStatus,
 } from "@pilot/contracts";
-import { readCliVersion, whichBinary, type AgentAdapter, type AgentSession } from "./base.js";
+import {
+  readCliVersion,
+  whichBinary,
+  type AgentAdapter,
+  type AgentSession,
+  type PromptTurnOptions,
+} from "./base.js";
 
 interface RpcPending {
   resolve: (result: unknown) => void;
@@ -25,10 +33,104 @@ interface PendingServerApproval {
  */
 export class CodexAdapter implements AgentAdapter {
   readonly id = "codex" as const;
+  private cachedModels: { ts: number; models: ModelOption[]; defaultModel: string | null } | null = null;
+
+  private async queryCodexModels(binaryPath: string): Promise<{
+    models: ModelOption[];
+    defaultModel: string | null;
+  }> {
+    if (this.cachedModels && Date.now() - this.cachedModels.ts < 60_000) {
+      return { models: this.cachedModels.models, defaultModel: this.cachedModels.defaultModel };
+    }
+
+    return new Promise((resolve) => {
+      const fallback: ModelOption[] = [
+        {
+          id: "default",
+          label: "Codex Default (config.toml)",
+          isDefault: true,
+          supportedEfforts: ["low", "medium", "high", "xhigh"],
+          defaultEffort: "high",
+        },
+      ];
+      let done = false;
+      const finish = (models: ModelOption[], defaultModel: string | null) => {
+        if (done) return;
+        done = true;
+        this.cachedModels = { ts: Date.now(), models, defaultModel };
+        resolve({ models, defaultModel });
+      };
+
+      const p = spawn(binaryPath, ["app-server"], { stdio: ["pipe", "pipe", "ignore"] });
+      const rl = readline.createInterface({ input: p.stdout });
+      const timer = setTimeout(() => {
+        rl.close();
+        p.kill("SIGKILL");
+        finish(fallback, "default");
+      }, 3000);
+
+      rl.on("line", (line) => {
+        try {
+          const msg = JSON.parse(line) as { id?: number; result?: { data?: Array<Record<string, unknown>> } };
+          if (msg.id === 1) {
+            p.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "initialized", params: {} }) + "\n");
+            p.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 2, method: "model/list", params: {} }) + "\n");
+          } else if (msg.id === 2) {
+            clearTimeout(timer);
+            rl.close();
+            p.kill("SIGTERM");
+            const raw = msg.result?.data ?? [];
+            const mapped: ModelOption[] = raw
+              .filter((m) => !m.hidden)
+              .map((m) => {
+                const efforts = Array.isArray(m.supportedReasoningEfforts)
+                  ? (m.supportedReasoningEfforts as Array<{ reasoningEffort?: string }>)
+                      .map((e) => e.reasoningEffort)
+                      .filter(Boolean) as EffortLevel[]
+                  : undefined;
+                return {
+                  id: String(m.id ?? m.model ?? ""),
+                  label: String(m.displayName ?? m.id ?? m.model ?? ""),
+                  isDefault: Boolean(m.isDefault),
+                  supportedEfforts: efforts && efforts.length > 0 ? efforts : undefined,
+                  defaultEffort:
+                    typeof m.defaultReasoningEffort === "string"
+                      ? (m.defaultReasoningEffort as EffortLevel)
+                      : undefined,
+                };
+              })
+              .filter((m) => m.id);
+            const models = mapped.length > 0 ? mapped : fallback;
+            const def = models.find((m) => m.isDefault)?.id ?? models[0]?.id ?? null;
+            finish(models, def);
+          }
+        } catch {
+          // ignore
+        }
+      });
+
+      p.on("error", () => {
+        clearTimeout(timer);
+        finish(fallback, "default");
+      });
+
+      p.stdin.write(
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "initialize",
+          params: { clientInfo: { name: "pilot", version: "0.1.0" }, capabilities: {} },
+        }) + "\n",
+      );
+    });
+  }
 
   async detect(): Promise<ProviderStatus> {
     const binaryPath = await whichBinary("codex");
     const version = binaryPath ? await readCliVersion(binaryPath) : null;
+    const { models, defaultModel } = binaryPath
+      ? await this.queryCodexModels(binaryPath)
+      : { models: [], defaultModel: null };
     return {
       id: "codex",
       label: "Codex CLI",
@@ -37,6 +139,8 @@ export class CodexAdapter implements AgentAdapter {
       binaryPath,
       version,
       installHint: "Install Codex CLI: npm install -g @openai/codex",
+      models,
+      defaultModel,
     };
   }
 
@@ -261,15 +365,17 @@ export class CodexAdapter implements AgentAdapter {
 
     return {
       provider: "codex",
-      async sendPrompt(prompt: string, turnId: string) {
+      async sendPrompt(prompt: string, turnId: string, turnOpts?: PromptTurnOptions) {
         if (!codexThreadId) throw new Error("Codex thread not initialized");
         activePilotTurnId = turnId;
         emit({ type: "turn.started", turnId, prompt });
+        const modelToUse = turnOpts?.model ?? opts.model;
+        const effortToUse = turnOpts?.effort ?? opts.effort;
         const res = await callRpc<{ turn?: { id?: string } }>("turn/start", {
           threadId: codexThreadId,
           cwd: opts.cwd,
-          model: opts.model,
-          effort: opts.effort,
+          model: modelToUse && modelToUse !== "default" ? modelToUse : undefined,
+          effort: effortToUse && effortToUse !== "none" ? effortToUse : undefined,
           input: [{ type: "text", text: prompt }],
         });
         activeCodexTurnId = res.turn?.id ?? null;

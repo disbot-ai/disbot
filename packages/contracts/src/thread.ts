@@ -1,4 +1,4 @@
-import type { ProviderId } from "./agent.js";
+import type { EffortLevel, PermissionMode, ProviderId } from "./agent.js";
 import type { SurfaceBinding } from "./surface.js";
 
 export type AttentionBucket =
@@ -104,11 +104,20 @@ export interface CreateThreadRequest {
   title?: string;
   provider: ProviderId;
   model?: string;
+  effort?: EffortLevel;
+  permissionMode?: PermissionMode;
   repoRoot: string;
   createWorktree?: boolean;
   baseBranch?: string;
   branchName?: string;
   initialPrompt?: string;
+}
+
+export interface SendMessageOptions {
+  prompt: string;
+  model?: string;
+  effort?: EffortLevel;
+  permissionMode?: PermissionMode;
 }
 
 export interface HandoffThreadRequest {

@@ -4,10 +4,17 @@ import type {
   AgentStartOptions,
   ApprovalDecision,
   CanonicalEvent,
+  ModelOption,
   ProviderId,
   ProviderStatus,
 } from "@pilot/contracts";
-import { readCliVersion, whichBinary, type AgentAdapter, type AgentSession } from "./base.js";
+import {
+  readCliVersion,
+  whichBinary,
+  type AgentAdapter,
+  type AgentSession,
+  type PromptTurnOptions,
+} from "./base.js";
 
 interface AcpDriverConfig {
   id: Extract<ProviderId, "antigravity" | "deepseek">;
@@ -15,6 +22,7 @@ interface AcpDriverConfig {
   candidates: Array<{ bin: string; args: string[]; versionArgs?: string[] }>;
   installHint: string;
   supportsCustomApi?: boolean;
+  defaultModels: ModelOption[];
 }
 
 interface RpcPending {
@@ -60,6 +68,8 @@ export class AcpAdapter implements AgentAdapter {
     const version = resolved
       ? await readCliVersion(resolved.bin, resolved.versionArgs ?? ["--version"])
       : null;
+    const models = this.config.defaultModels;
+    const defaultModel = models.find((m) => m.isDefault)?.id ?? models[0]?.id ?? null;
     return {
       id: this.id,
       label: this.config.label,
@@ -69,6 +79,8 @@ export class AcpAdapter implements AgentAdapter {
       version,
       installHint: this.config.installHint,
       supportsCustomApi: this.config.supportsCustomApi,
+      models,
+      defaultModel,
     };
   }
 
@@ -243,10 +255,18 @@ export class AcpAdapter implements AgentAdapter {
     }
 
     const providerId = this.id;
+    let currentModel = opts.model;
     return {
       provider: providerId,
-      async sendPrompt(prompt: string, turnId: string) {
+      async sendPrompt(prompt: string, turnId: string, turnOpts?: PromptTurnOptions) {
         if (!acpSessionId) throw new Error(`${providerId} ACP session not initialized`);
+        if (turnOpts?.model && turnOpts.model !== currentModel && turnOpts.model !== "default") {
+          currentModel = turnOpts.model;
+          await callRpc("session/set_model", {
+            sessionId: acpSessionId,
+            modelId: turnOpts.model,
+          }).catch(() => {});
+        }
         activeTurnId = turnId;
         emit({ type: "turn.started", turnId, prompt });
         try {
@@ -320,6 +340,11 @@ export function createAntigravityAdapter(): AcpAdapter {
       { bin: "agy", args: ["acp"] },
     ],
     installHint: "Install Google Antigravity CLI (`agy`) or official `antigravity-acp` binary.",
+    defaultModels: [
+      { id: "default", label: "Antigravity Default (Google OAuth)", isDefault: true, supportedEfforts: ["low", "medium", "high"], defaultEffort: "high" },
+      { id: "gemini-3-pro", label: "Gemini 3 Pro", supportedEfforts: ["low", "medium", "high"] },
+      { id: "gemini-3-flash", label: "Gemini 3 Flash", supportedEfforts: ["low", "medium", "high"] },
+    ],
   });
 }
 
@@ -330,5 +355,12 @@ export function createDeepSeekAdapter(): AcpAdapter {
     candidates: [{ bin: "dsh", args: ["--profile", "acp"] }],
     installHint: "Install DeepSeek Harness: npm install -g @deepseek-ai/dsh",
     supportsCustomApi: true,
+    defaultModels: [
+      { id: "default", label: "dsh Profile Default", isDefault: true, supportedEfforts: ["low", "medium", "high", "max"], defaultEffort: "high" },
+      { id: "deepseek-v4-pro", label: "DeepSeek V4 Pro", supportedEfforts: ["low", "medium", "high", "max"], defaultEffort: "high" },
+      { id: "deepseek-v4-flash", label: "DeepSeek V4 Flash", supportedEfforts: ["low", "medium", "high"], defaultEffort: "medium" },
+      { id: "deepseek-reasoner", label: "DeepSeek Reasoner", supportedEfforts: ["medium", "high", "max"], defaultEffort: "high" },
+      { id: "deepseek-chat", label: "DeepSeek Chat" },
+    ],
   });
 }

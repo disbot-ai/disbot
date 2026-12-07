@@ -174,8 +174,10 @@ export function App() {
         events={activeThreadId ? (eventsByThread[activeThreadId] ?? []) : []}
         approvals={activeApprovals}
         providers={providers}
-        onSendMessage={async (prompt) => {
-          if (activeThreadId) await api.sendMessage(activeThreadId, prompt);
+        defaultCwd={defaultCwd}
+        onCreateThread={handleCreateThread}
+        onSendMessage={async (prompt, opts) => {
+          if (activeThreadId) await api.sendMessage(activeThreadId, prompt, opts);
         }}
         onInterrupt={async () => {
           if (activeThreadId) await api.interrupt(activeThreadId);
@@ -183,9 +185,9 @@ export function App() {
         onResolveApproval={async (id: string, decision: ApprovalDecision) => {
           await api.resolveApproval(id, decision);
         }}
-        onHandoff={async (targetProvider: ProviderId, instructions?: string) => {
+        onHandoff={async (targetProvider: ProviderId, targetModel?: string, instructions?: string) => {
           if (activeThreadId) {
-            await api.handoff(activeThreadId, { targetProvider, instructions });
+            await api.handoff(activeThreadId, { targetProvider, targetModel, instructions });
           }
         }}
         onDeleteThread={async () => {
@@ -266,10 +268,25 @@ export function App() {
           </>
         ) : (
           <div className="empty-state">
-            <strong style={{ color: "var(--ink)" }}>Diff &amp; Live Surfaces</strong>
-            <div style={{ fontSize: 12.5, maxWidth: 320 }}>
-              Review PR-style inline diffs or open your logged-in Browser, Local/Remote SSH CLI,
-              Desktop, or Phone directly inside this pane.
+            <strong style={{ fontSize: 15, color: "var(--ink)" }}>Unified Logged-In Surfaces</strong>
+            <div style={{ fontSize: 12.5, maxWidth: 380 }}>
+              Once you start a thread, review PR-style inline diffs or open any of these surfaces
+              directly inside this pane (shared across all 3+1 engines via MCP):
+            </div>
+            <div className="surface-overview-list">
+              {surfaceAdapters.map((s) => (
+                <div key={s.id} className="surface-overview-card">
+                  <div>
+                    <div style={{ fontWeight: 500, fontSize: 13, color: "var(--ink)" }}>{s.label}</div>
+                    <div style={{ fontSize: 11.5, color: "var(--ink-secondary)", fontFamily: "var(--font-mono)" }}>
+                      {s.kind} · {s.location} · {s.renderMode}
+                    </div>
+                  </div>
+                  <span className={`pill ${s.installed ? "pill-ok" : ""}`}>
+                    {s.installed ? "Ready" : "Optional"}
+                  </span>
+                </div>
+              ))}
             </div>
           </div>
         )}

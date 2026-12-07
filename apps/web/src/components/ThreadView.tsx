@@ -2,6 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   ApprovalDecision,
   ApprovalRequest,
+  CreateThreadRequest,
+  EffortLevel,
+  PermissionMode,
   ProviderId,
   ProviderStatus,
   StoredEvent,
@@ -13,10 +16,15 @@ interface ThreadViewProps {
   events: StoredEvent[];
   approvals: ApprovalRequest[];
   providers: ProviderStatus[];
-  onSendMessage: (prompt: string) => Promise<void>;
+  defaultCwd: string;
+  onCreateThread: (req: CreateThreadRequest) => Promise<void>;
+  onSendMessage: (
+    prompt: string,
+    opts?: { model?: string; effort?: EffortLevel; permissionMode?: PermissionMode },
+  ) => Promise<void>;
   onInterrupt: () => Promise<void>;
   onResolveApproval: (id: string, decision: ApprovalDecision) => Promise<void>;
-  onHandoff: (targetProvider: ProviderId, instructions?: string) => Promise<void>;
+  onHandoff: (targetProvider: ProviderId, targetModel?: string, instructions?: string) => Promise<void>;
   onDeleteThread: () => Promise<void>;
   onOpenAttachSurface: () => void;
   className?: string;
@@ -99,6 +107,8 @@ export function ThreadView({
   events,
   approvals,
   providers,
+  defaultCwd,
+  onCreateThread,
   onSendMessage,
   onInterrupt,
   onResolveApproval,
@@ -109,10 +119,65 @@ export function ThreadView({
 }: ThreadViewProps) {
   const [prompt, setPrompt] = useState("");
   const [sending, setSending] = useState(false);
+
+  // Composer model / effort / permission selectors (live per-turn override)
+  const [turnModel, setTurnModel] = useState<string>("default");
+  const [customTurnModel, setCustomTurnModel] = useState("");
+  const [turnEffort, setTurnEffort] = useState<EffortLevel>("high");
+  const [turnPerm, setTurnPerm] = useState<PermissionMode>("default");
+
+  // Handoff modal
   const [showHandoff, setShowHandoff] = useState(false);
   const [handoffTarget, setHandoffTarget] = useState<ProviderId>("codex");
+  const [handoffModel, setHandoffModel] = useState<string>("default");
   const [handoffNote, setHandoffNote] = useState("");
+
+  // Quick Launch state (when no thread selected)
+  const [quickProvider, setQuickProvider] = useState<ProviderId>("claude");
+  const [quickModel, setQuickModel] = useState<string>("default");
+  const [quickCustomModel, setQuickCustomModel] = useState("");
+  const [quickEffort, setQuickEffort] = useState<EffortLevel>("high");
+  const [quickPerm, setQuickPerm] = useState<PermissionMode>("default");
+  const [quickRepo, setQuickRepo] = useState(defaultCwd);
+  const [quickWorktree, setQuickWorktree] = useState(true);
+  const [quickPrompt, setQuickPrompt] = useState("");
+  const [quickErr, setQuickErr] = useState<string | null>(null);
+
   const bottomRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!quickRepo && defaultCwd) setQuickRepo(defaultCwd);
+  }, [defaultCwd, quickRepo]);
+
+  // Sync quick launch model list when switching provider
+  const quickProviderInfo = providers.find((p) => p.id === quickProvider);
+  useEffect(() => {
+    const def = quickProviderInfo?.defaultModel ?? quickProviderInfo?.models[0]?.id ?? "default";
+    setQuickModel(def);
+    const m = quickProviderInfo?.models.find((x) => x.id === def);
+    if (m?.defaultEffort) setQuickEffort(m.defaultEffort);
+  }, [quickProvider, quickProviderInfo]);
+
+  // Sync active thread composer model when switching threads
+  const activeProviderInfo = providers.find((p) => p.id === thread?.provider);
+  useEffect(() => {
+    if (!thread) return;
+    const def =
+      thread.model ??
+      activeProviderInfo?.defaultModel ??
+      activeProviderInfo?.models[0]?.id ??
+      "default";
+    setTurnModel(def);
+    const m = activeProviderInfo?.models.find((x) => x.id === def);
+    if (m?.defaultEffort) setTurnEffort(m.defaultEffort);
+  }, [thread?.id, thread?.provider, thread?.model, activeProviderInfo]);
+
+  // Sync handoff model list
+  const handoffProviderInfo = providers.find((p) => p.id === handoffTarget);
+  useEffect(() => {
+    const def = handoffProviderInfo?.defaultModel ?? handoffProviderInfo?.models[0]?.id ?? "default";
+    setHandoffModel(def);
+  }, [handoffTarget, handoffProviderInfo]);
 
   const blocks = useMemo(() => foldEvents(events), [events]);
 
@@ -121,18 +186,179 @@ export function ThreadView({
   }, [blocks.length, approvals.length]);
 
   if (!thread) {
+    const qModels = quickProviderInfo?.models ?? [];
+    const selectedQModelObj = qModels.find((m) => m.id === quickModel);
+    const qEfforts = selectedQModelObj?.supportedEfforts ?? ["low", "medium", "high", "max"];
+
+    const startQuick = async (e: React.FormEvent) => {
+      e.preventDefault();
+      setSending(true);
+      setQuickErr(null);
+      try {
+        const finalModel =
+          quickModel === "__custom__" ? quickCustomModel.trim() || undefined : quickModel;
+        await onCreateThread({
+          provider: quickProvider,
+          model: finalModel,
+          effort: quickEffort,
+          permissionMode: quickPerm,
+          repoRoot: quickRepo.trim() || defaultCwd,
+          createWorktree: quickWorktree,
+          initialPrompt: quickPrompt.trim() || undefined,
+        });
+        setQuickPrompt("");
+      } catch (err) {
+        setQuickErr(err instanceof Error ? err.message : String(err));
+      } finally {
+        setSending(false);
+      }
+    };
+
     return (
-      <section className={`pane ${className}`}>
+      <section className={`pane ${className}`} style={{ background: "var(--ground)" }}>
         <div className="empty-state">
-          <strong style={{ fontSize: 16, color: "var(--ink)" }}>Pilot Control Plane</strong>
-          <div style={{ maxWidth: 380, fontSize: 13 }}>
-            Select a thread on the left or create a new one. All 3+1 engines share one Git Diff
-            Review loop and unified logged-in surfaces (Browser, CLI/SSH, Desktop, Phone).
-          </div>
+          <form className="quick-launch" onSubmit={startQuick}>
+            <div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <strong style={{ fontSize: 17, color: "var(--ink)", letterSpacing: "-0.02em" }}>
+                  Pilot Control Plane
+                </strong>
+                <span className="pill pill-ok">Zero Telemetry</span>
+              </div>
+              <div style={{ fontSize: 12.5, color: "var(--ink-secondary)", marginTop: 4 }}>
+                Pick an engine, model, and effort level to launch an isolated Git worktree thread.
+              </div>
+            </div>
+
+            <div className="engine-grid">
+              {providers.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className={`engine-card ${quickProvider === p.id ? "selected" : ""}`}
+                  onClick={() => setQuickProvider(p.id)}
+                >
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                    <strong style={{ fontSize: 12.5, color: "var(--ink)" }}>{p.label}</strong>
+                    <span className={`status-dot ${p.installed ? "dot-on" : "dot-off"}`} />
+                  </div>
+                  <span
+                    style={{
+                      fontSize: 11,
+                      color: "var(--ink-secondary)",
+                      fontFamily: "var(--font-mono)",
+                    }}
+                  >
+                    {p.installed
+                      ? `${p.version || p.protocol} · ${p.models.length} models`
+                      : "Not installed"}
+                  </span>
+                </button>
+              ))}
+            </div>
+
+            <div className="field-row">
+              <div className="field" style={{ flex: 2 }}>
+                <label>Model</label>
+                <select value={quickModel} onChange={(e) => setQuickModel(e.target.value)}>
+                  {qModels.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.label}
+                    </option>
+                  ))}
+                  <option value="__custom__">Custom model ID...</option>
+                </select>
+              </div>
+              <div className="field" style={{ flex: 1 }}>
+                <label>Effort</label>
+                <select
+                  value={quickEffort}
+                  onChange={(e) => setQuickEffort(e.target.value as EffortLevel)}
+                >
+                  {qEfforts.map((ef) => (
+                    <option key={ef} value={ef}>
+                      {ef}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field" style={{ flex: 1 }}>
+                <label>Permissions</label>
+                <select
+                  value={quickPerm}
+                  onChange={(e) => setQuickPerm(e.target.value as PermissionMode)}
+                >
+                  <option value="default">Ask</option>
+                  <option value="acceptEdits">Accept Edits</option>
+                  <option value="plan">Plan</option>
+                  <option value="bypass">Auto</option>
+                </select>
+              </div>
+            </div>
+
+            {quickModel === "__custom__" && (
+              <div className="field">
+                <label>Custom Model ID</label>
+                <input
+                  value={quickCustomModel}
+                  onChange={(e) => setQuickCustomModel(e.target.value)}
+                  placeholder="e.g. deepseek-v4-pro / claude-opus-4-6 / gpt-5.6"
+                />
+              </div>
+            )}
+
+            <div className="field">
+              <label>Repository / Working Directory</label>
+              <input
+                value={quickRepo}
+                onChange={(e) => setQuickRepo(e.target.value)}
+                placeholder="/Users/you/project"
+                required
+              />
+            </div>
+
+            <div className="field">
+              <label>Task Prompt (optional)</label>
+              <textarea
+                rows={3}
+                value={quickPrompt}
+                onChange={(e) => setQuickPrompt(e.target.value)}
+                placeholder="What should this agent build, inspect, or refactor?"
+              />
+            </div>
+
+            {quickErr && <div className="pill pill-danger">{quickErr}</div>}
+
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+              <label
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 6,
+                  fontSize: 12.5,
+                  color: "var(--ink-secondary)",
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={quickWorktree}
+                  onChange={(e) => setQuickWorktree(e.target.checked)}
+                />
+                Isolated Git worktree
+              </label>
+              <button type="submit" className="btn btn-primary" disabled={sending}>
+                {sending ? "Starting..." : "Start Thread"}
+              </button>
+            </div>
+          </form>
         </div>
       </section>
     );
   }
+
+  const threadModels = activeProviderInfo?.models ?? [];
+  const selectedTurnModelObj = threadModels.find((m) => m.id === turnModel);
+  const turnEfforts = selectedTurnModelObj?.supportedEfforts ?? ["low", "medium", "high", "max"];
 
   const submitPrompt = async () => {
     const text = prompt.trim();
@@ -140,7 +366,13 @@ export function ThreadView({
     setSending(true);
     setPrompt("");
     try {
-      await onSendMessage(text);
+      const modelToSend =
+        turnModel === "__custom__" ? customTurnModel.trim() || undefined : turnModel;
+      await onSendMessage(text, {
+        model: modelToSend,
+        effort: turnEffort,
+        permissionMode: turnPerm,
+      });
     } finally {
       setSending(false);
     }
@@ -148,7 +380,11 @@ export function ThreadView({
 
   const submitHandoff = async (e: React.FormEvent) => {
     e.preventDefault();
-    await onHandoff(handoffTarget, handoffNote.trim() || undefined);
+    await onHandoff(
+      handoffTarget,
+      handoffModel !== "default" ? handoffModel : undefined,
+      handoffNote.trim() || undefined,
+    );
     setShowHandoff(false);
     setHandoffNote("");
   };
@@ -168,8 +404,13 @@ export function ThreadView({
           >
             {thread.title}
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 2 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 2, flexWrap: "wrap" }}>
             <span className="pill pill-accent">{thread.provider}</span>
+            {thread.model && thread.model !== "default" && (
+              <span className="pill" style={{ fontFamily: "var(--font-mono)" }}>
+                {thread.model}
+              </span>
+            )}
             {thread.branch && (
               <span className="pill" style={{ fontFamily: "var(--font-mono)" }}>
                 {thread.isWorktree ? "wt:" : ""}
@@ -187,14 +428,19 @@ export function ThreadView({
           <button
             className="btn btn-sm"
             onClick={() => {
-              const other = providers.find((p) => p.id !== thread.provider && p.installed)?.id ?? "codex";
+              const other =
+                providers.find((p) => p.id !== thread.provider && p.installed)?.id ?? "codex";
               setHandoffTarget(other);
               setShowHandoff(true);
             }}
           >
             Handoff
           </button>
-          <button className="btn btn-sm" onClick={onDeleteThread} title="Delete thread & clean worktree">
+          <button
+            className="btn btn-sm"
+            onClick={onDeleteThread}
+            title="Delete thread & clean worktree"
+          >
             Delete
           </button>
         </div>
@@ -245,8 +491,8 @@ export function ThreadView({
         {blocks.length === 0 && (
           <div className="empty-state">
             <div style={{ fontSize: 13 }}>
-              Ready in <code>{thread.cwd}</code>. Send a prompt below or attach a logged-in surface
-              on the right.
+              Ready in <code>{thread.cwd}</code>. Pick a model below and send a prompt, or attach a
+              logged-in surface on the right.
             </div>
           </div>
         )}
@@ -320,10 +566,65 @@ export function ThreadView({
             }
           }}
         />
+        {turnModel === "__custom__" && (
+          <input
+            value={customTurnModel}
+            onChange={(e) => setCustomTurnModel(e.target.value)}
+            placeholder="Type custom model ID..."
+            style={{
+              padding: "5px 9px",
+              borderRadius: 8,
+              border: "1px solid var(--hairline-strong)",
+              fontSize: 12,
+              fontFamily: "var(--font-mono)",
+            }}
+          />
+        )}
         <div className="composer-bar">
-          <span style={{ fontSize: 11.5, color: "var(--ink-tertiary)", fontFamily: "var(--font-mono)" }}>
-            {thread.cwd}
-          </span>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            <select
+              className="mini-select"
+              value={turnModel}
+              onChange={(e) => setTurnModel(e.target.value)}
+              title="Switch model mid-thread"
+            >
+              {threadModels.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.label}
+                </option>
+              ))}
+              {!threadModels.some((m) => m.id === turnModel) &&
+                turnModel !== "__custom__" &&
+                turnModel && <option value={turnModel}>{turnModel}</option>}
+              <option value="__custom__">Custom model...</option>
+            </select>
+
+            <select
+              className="mini-select"
+              value={turnEffort}
+              onChange={(e) => setTurnEffort(e.target.value as EffortLevel)}
+              title="Reasoning effort"
+            >
+              {turnEfforts.map((ef) => (
+                <option key={ef} value={ef}>
+                  effort: {ef}
+                </option>
+              ))}
+            </select>
+
+            <select
+              className="mini-select"
+              value={turnPerm}
+              onChange={(e) => setTurnPerm(e.target.value as PermissionMode)}
+              title="Permission mode"
+            >
+              <option value="default">Ask</option>
+              <option value="acceptEdits">Accept Edits</option>
+              <option value="plan">Plan</option>
+              <option value="bypass">Auto</option>
+            </select>
+          </div>
+
           <div style={{ display: "flex", gap: 6 }}>
             {thread.status === "running" && (
               <button className="btn btn-sm" onClick={onInterrupt}>
@@ -349,18 +650,30 @@ export function ThreadView({
               Passes current worktree git diff + recent goal digest to the target engine cleanly
               without dumping raw noisy chat logs.
             </div>
-            <div className="field">
-              <label>Target Engine</label>
-              <select
-                value={handoffTarget}
-                onChange={(e) => setHandoffTarget(e.target.value as ProviderId)}
-              >
-                {providers.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.label} {p.installed ? "✓" : "(not installed)"}
-                  </option>
-                ))}
-              </select>
+            <div className="field-row">
+              <div className="field" style={{ flex: 1 }}>
+                <label>Target Engine</label>
+                <select
+                  value={handoffTarget}
+                  onChange={(e) => setHandoffTarget(e.target.value as ProviderId)}
+                >
+                  {providers.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.label} {p.installed ? "✓" : "(not installed)"}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field" style={{ flex: 1 }}>
+                <label>Target Model</label>
+                <select value={handoffModel} onChange={(e) => setHandoffModel(e.target.value)}>
+                  {(handoffProviderInfo?.models ?? []).map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
             <div className="field">
               <label>Instructions for Next Engine</label>

@@ -5,8 +5,10 @@ import type {
   ApprovalDecision,
   CanonicalEvent,
   CreateThreadRequest,
+  EffortLevel,
   HandoffThreadRequest,
   InlineReviewComment,
+  PermissionMode,
   SurfaceBinding,
   Thread,
   WorkspaceDiff,
@@ -90,7 +92,11 @@ export class PilotOrchestrator {
 
     if (req.initialPrompt?.trim()) {
       // Fire asynchronously so HTTP response returns immediately while streaming begins over WS
-      void this.sendMessage(thread.id, req.initialPrompt.trim()).catch((err) => {
+      void this.sendMessage(thread.id, req.initialPrompt.trim(), {
+        model: req.model,
+        effort: req.effort,
+        permissionMode: req.permissionMode,
+      }).catch((err) => {
         this.recordError(thread.id, err instanceof Error ? err.message : String(err));
       });
     }
@@ -98,17 +104,39 @@ export class PilotOrchestrator {
     return thread;
   }
 
-  async sendMessage(threadId: string, prompt: string): Promise<void> {
-    const thread = this.db.getThread(threadId);
+  async sendMessage(
+    threadId: string,
+    prompt: string,
+    turnOpts?: { model?: string; effort?: EffortLevel; permissionMode?: PermissionMode },
+  ): Promise<void> {
+    let thread = this.db.getThread(threadId);
     if (!thread) throw new Error(`Thread not found: ${threadId}`);
 
-    const session = await this.ensureSession(thread);
+    // If user switched Claude's model mid-thread, dispose active CLI process so it cleanly --resumes with the new model
+    if (
+      turnOpts?.model &&
+      turnOpts.model !== thread.model &&
+      thread.provider === "claude" &&
+      this.sessions.has(threadId)
+    ) {
+      await this.sessions.get(threadId)?.dispose().catch(() => {});
+      this.sessions.delete(threadId);
+    }
+
+    if (turnOpts?.model && turnOpts.model !== thread.model) {
+      thread = this.db.updateThread(threadId, { model: turnOpts.model }) ?? thread;
+    }
+
+    const session = await this.ensureSession(thread, turnOpts);
     const turnId = `turn_${crypto.randomUUID().slice(0, 8)}`;
 
     const updated = this.db.updateThread(threadId, { status: "running", lastError: null });
     if (updated) this.broadcast({ type: "thread.updated", thread: updated });
 
-    await session.sendPrompt(prompt, turnId);
+    await session.sendPrompt(prompt, turnId, {
+      model: turnOpts?.model ?? thread.model ?? undefined,
+      effort: turnOpts?.effort,
+    });
   }
 
   async interruptThread(threadId: string): Promise<void> {
@@ -344,7 +372,10 @@ export class PilotOrchestrator {
     this.sessions.clear();
   }
 
-  private async ensureSession(thread: Thread): Promise<AgentSession> {
+  private async ensureSession(
+    thread: Thread,
+    turnOpts?: { effort?: EffortLevel; permissionMode?: PermissionMode },
+  ): Promise<AgentSession> {
     const existing = this.sessions.get(thread.id);
     if (existing) return existing;
 
@@ -360,6 +391,8 @@ export class PilotOrchestrator {
         provider: thread.provider,
         cwd: thread.cwd,
         model: thread.model ?? undefined,
+        effort: turnOpts?.effort,
+        permissionMode: turnOpts?.permissionMode,
         resumeSessionId: thread.providerSessionId ?? undefined,
         customApi,
         surfaceMcpUrl: `${this.daemonBaseUrl}/mcp/${thread.id}`,

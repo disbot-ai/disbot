@@ -9,7 +9,7 @@
     "dev:daemon": "pnpm --filter @pilot/daemon dev",
     "dev:web": "pnpm --filter @pilot/web dev",
     "build": "pnpm -r build",
-    "typecheck": "pnpm -r typecheck",
+    "typecheck": "pnpm --filter @pilot/contracts build && pnpm -r typecheck",
     "test": "pnpm --filter @pilot/daemon test"
   },
   "engines": {

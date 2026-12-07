@@ -153,9 +153,10 @@ export async function startPilotDaemon(opts: DaemonOptions = {}) {
             adapters.detectAll(),
             surfaces.detectAll(),
           ]);
+          const cwd = process.env.INIT_CWD || path.resolve(__dirname, "../../..");
           return sendJson(res, 200, {
             version: "0.1.0",
-            defaultCwd: process.cwd(),
+            defaultCwd: cwd,
             providers,
             surfaces: surfaceAdapters,
             threads: db.listThreads(),
@@ -182,10 +183,21 @@ export async function startPilotDaemon(opts: DaemonOptions = {}) {
         const threadMsgMatch = /^\/api\/threads\/([^/]+)\/messages$/.exec(url.pathname);
         if (req.method === "POST" && threadMsgMatch) {
           const threadId = decodeURIComponent(threadMsgMatch[1]!);
-          const { prompt } = await readJsonBody<{ prompt: string }>(req);
-          void orchestrator.sendMessage(threadId, prompt).catch((err) => {
-            console.error("[pilot] sendMessage error:", err);
-          });
+          const body = await readJsonBody<{
+            prompt: string;
+            model?: string;
+            effort?: "none" | "low" | "medium" | "high" | "xhigh" | "max";
+            permissionMode?: "default" | "acceptEdits" | "plan" | "bypass";
+          }>(req);
+          void orchestrator
+            .sendMessage(threadId, body.prompt, {
+              model: body.model,
+              effort: body.effort,
+              permissionMode: body.permissionMode,
+            })
+            .catch((err) => {
+              console.error("[pilot] sendMessage error:", err);
+            });
           return sendJson(res, 202, { ok: true });
         }
 

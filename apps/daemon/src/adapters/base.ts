@@ -4,15 +4,21 @@ import type {
   AgentStartOptions,
   ApprovalDecision,
   CanonicalEvent,
+  EffortLevel,
   ProviderId,
   ProviderStatus,
 } from "@pilot/contracts";
 
 const execFileAsync = promisify(execFile);
 
+export interface PromptTurnOptions {
+  model?: string;
+  effort?: EffortLevel;
+}
+
 export interface AgentSession {
   readonly provider: ProviderId;
-  sendPrompt(prompt: string, turnId: string): Promise<void>;
+  sendPrompt(prompt: string, turnId: string, opts?: PromptTurnOptions): Promise<void>;
   interrupt(): Promise<void>;
   resolveApproval(approvalId: string, decision: ApprovalDecision): Promise<void>;
   dispose(): Promise<void>;

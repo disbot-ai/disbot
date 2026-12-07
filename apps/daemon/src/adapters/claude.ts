@@ -5,9 +5,44 @@ import type {
   AgentStartOptions,
   ApprovalDecision,
   CanonicalEvent,
+  ModelOption,
   ProviderStatus,
 } from "@pilot/contracts";
-import { readCliVersion, whichBinary, type AgentAdapter, type AgentSession } from "./base.js";
+import {
+  readCliVersion,
+  whichBinary,
+  type AgentAdapter,
+  type AgentSession,
+  type PromptTurnOptions,
+} from "./base.js";
+
+const CLAUDE_MODELS: ModelOption[] = [
+  {
+    id: "default",
+    label: "Claude Default (account setting)",
+    isDefault: true,
+    supportedEfforts: ["low", "medium", "high", "max"],
+    defaultEffort: "high",
+  },
+  {
+    id: "opus",
+    label: "Claude Opus (latest)",
+    supportedEfforts: ["low", "medium", "high", "max"],
+    defaultEffort: "high",
+  },
+  {
+    id: "sonnet",
+    label: "Claude Sonnet (latest)",
+    supportedEfforts: ["low", "medium", "high", "max"],
+    defaultEffort: "medium",
+  },
+  {
+    id: "haiku",
+    label: "Claude Haiku (fast)",
+    supportedEfforts: ["low", "medium", "high"],
+    defaultEffort: "low",
+  },
+];
 
 interface PendingControlRequest {
   requestId: string;
@@ -33,6 +68,8 @@ export class ClaudeCodeAdapter implements AgentAdapter {
       version,
       installHint: "Install Claude Code CLI: curl -fsSL https://claude.ai/install.sh | bash",
       supportsCustomApi: true,
+      models: CLAUDE_MODELS,
+      defaultModel: "default",
     };
   }
 
@@ -60,11 +97,11 @@ export class ClaudeCodeAdapter implements AgentAdapter {
     if (opts.resumeSessionId) {
       args.push("--resume", opts.resumeSessionId);
     }
-    if (opts.model) {
+    if (opts.model && opts.model !== "default") {
       args.push("--model", opts.model);
     }
-    if (opts.effort) {
-      args.push("--effort", opts.effort);
+    if (opts.effort && opts.effort !== "none") {
+      args.push("--effort", opts.effort === "xhigh" ? "max" : opts.effort);
     }
     if (opts.permissionMode && opts.permissionMode !== "default") {
       args.push(
@@ -230,7 +267,7 @@ export class ClaudeCodeAdapter implements AgentAdapter {
 
     return {
       provider: "claude",
-      async sendPrompt(prompt: string, turnId: string) {
+      async sendPrompt(prompt: string, turnId: string, _turnOpts?: PromptTurnOptions) {
         activeTurnId = turnId;
         turnCompleted = false;
         emit({ type: "turn.started", turnId, prompt });

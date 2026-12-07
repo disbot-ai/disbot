@@ -2,6 +2,18 @@ export type ProviderId = "claude" | "codex" | "antigravity" | "deepseek";
 
 export type ProviderProtocol = "claude-stream-json" | "codex-app-server" | "acp";
 
+export type EffortLevel = "none" | "low" | "medium" | "high" | "xhigh" | "max";
+
+export type PermissionMode = "default" | "acceptEdits" | "plan" | "bypass";
+
+export interface ModelOption {
+  id: string;
+  label: string;
+  isDefault?: boolean;
+  supportedEfforts?: EffortLevel[];
+  defaultEffort?: EffortLevel;
+}
+
 export interface ProviderStatus {
   id: ProviderId;
   label: string;
@@ -11,6 +23,8 @@ export interface ProviderStatus {
   version: string | null;
   installHint: string;
   supportsCustomApi?: boolean;
+  models: ModelOption[];
+  defaultModel: string | null;
 }
 
 export interface CustomApiConfig {
@@ -24,8 +38,8 @@ export interface AgentStartOptions {
   provider: ProviderId;
   cwd: string;
   model?: string;
-  effort?: "low" | "medium" | "high" | "max";
-  permissionMode?: "default" | "acceptEdits" | "plan" | "bypass";
+  effort?: EffortLevel;
+  permissionMode?: PermissionMode;
   resumeSessionId?: string;
   /** Process-level overrides; never mutates user global config files. */
   customApi?: CustomApiConfig;

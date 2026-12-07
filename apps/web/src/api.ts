@@ -2,8 +2,11 @@ import type {
   ApprovalDecision,
   ApprovalRequest,
   CreateThreadRequest,
+  CustomApiConfig,
+  EffortLevel,
   HandoffThreadRequest,
   InlineReviewComment,
+  PermissionMode,
   ProviderStatus,
   StoredEvent,
   SurfaceAdapterInfo,
@@ -41,10 +44,14 @@ export const api = {
     req<{ thread: Thread }>("/api/threads", { method: "POST", body: JSON.stringify(body) }),
   deleteThread: (id: string) => req<{ ok: boolean }>(`/api/threads/${id}`, { method: "DELETE" }),
   getEvents: (id: string) => req<{ events: StoredEvent[] }>(`/api/threads/${id}/events`),
-  sendMessage: (id: string, prompt: string) =>
+  sendMessage: (
+    id: string,
+    prompt: string,
+    opts?: { model?: string; effort?: EffortLevel; permissionMode?: PermissionMode },
+  ) =>
     req<{ ok: boolean }>(`/api/threads/${id}/messages`, {
       method: "POST",
-      body: JSON.stringify({ prompt }),
+      body: JSON.stringify({ prompt, ...opts }),
     }),
   interrupt: (id: string) => req<{ ok: boolean }>(`/api/threads/${id}/interrupt`, { method: "POST" }),
   getDiff: (id: string) => req<{ diff: WorkspaceDiff }>(`/api/threads/${id}/diff`),
@@ -89,6 +96,12 @@ export const api = {
     req<{ ok: boolean }>(`/api/surfaces/bindings/${encodeURIComponent(bindingId)}`, {
       method: "DELETE",
     }),
+  getSettings: () => req<{ customApiByProvider: Record<string, CustomApiConfig> }>("/api/settings"),
+  saveSettings: (customApiByProvider: Record<string, CustomApiConfig>) =>
+    req<{ ok: boolean }>("/api/settings", {
+      method: "POST",
+      body: JSON.stringify({ customApiByProvider }),
+    }),
 };
 
 export class PilotSocket {
@@ -129,6 +142,14 @@ export class PilotSocket {
   dispose() {
     this.disposed = true;
     if (this.reconnectTimer) window.clearTimeout(this.reconnectTimer);
-    this.ws?.close();
+    if (!this.ws) return;
+    if (this.ws.readyState === WebSocket.CONNECTING) {
+      const ws = this.ws;
+      ws.onopen = () => ws.close();
+      ws.onmessage = null;
+      ws.onclose = null;
+    } else if (this.ws.readyState === WebSocket.OPEN) {
+      this.ws.close();
+    }
   }
 }
