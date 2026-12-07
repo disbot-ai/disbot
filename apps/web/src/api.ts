@@ -42,6 +42,11 @@ export const api = {
   bootstrap: () => req<BootstrapResponse>("/api/bootstrap"),
   createThread: (body: CreateThreadRequest) =>
     req<{ thread: Thread }>("/api/threads", { method: "POST", body: JSON.stringify(body) }),
+  updateThread: (id: string, patch: { title?: string; taskGroup?: string | null }) =>
+    req<{ thread: Thread }>(`/api/threads/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    }),
   deleteThread: (id: string) => req<{ ok: boolean }>(`/api/threads/${id}`, { method: "DELETE" }),
   getEvents: (id: string) => req<{ events: StoredEvent[] }>(`/api/threads/${id}/events`),
   sendMessage: (

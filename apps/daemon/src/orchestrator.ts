@@ -79,6 +79,7 @@ export class PilotOrchestrator {
     const thread = this.db.createThread({
       id,
       title,
+      taskGroup: req.taskGroup?.trim() || null,
       provider: req.provider,
       model: req.model ?? null,
       repoRoot,

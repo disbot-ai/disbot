@@ -28,6 +28,7 @@ export interface WorktreeInfo {
 export interface Thread {
   id: string;
   title: string;
+  taskGroup: string | null;
   provider: ProviderId;
   model: string | null;
   providerSessionId: string | null;
@@ -102,6 +103,7 @@ export interface InlineReviewComment {
 
 export interface CreateThreadRequest {
   title?: string;
+  taskGroup?: string;
   provider: ProviderId;
   model?: string;
   effort?: EffortLevel;

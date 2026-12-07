@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import type { InlineReviewComment, Thread, WorkspaceDiff } from "@pilot/contracts";
 
 interface DiffReviewPaneProps {
@@ -48,41 +48,8 @@ export function DiffReviewPane({
     setDraftText("");
   };
 
-  const handleSendReview = async () => {
-    if (comments.length === 0) return;
-    setBusy(true);
-    try {
-      await onSendReview(comments);
-      setComments([]);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleCommit = async () => {
-    const msg = commitMsg.trim() || `chore: ${thread.title}`;
-    setBusy(true);
-    try {
-      await onCommit(msg);
-      setCommitMsg("");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleMerge = async () => {
-    const msg = commitMsg.trim() || `feat: ${thread.title}`;
-    setBusy(true);
-    try {
-      await onMergeWorktree(msg);
-      setCommitMsg("");
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
-    <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
+    <div className="diff-wrap">
       <div
         style={{
           display: "flex",
@@ -90,27 +57,30 @@ export function DiffReviewPane({
           justifyContent: "space-between",
           padding: "8px 14px",
           borderBottom: "1px solid var(--hairline)",
-          background: "var(--surface-subtle)",
-          gap: 8,
+          background: "var(--panel)",
+          fontFamily: "var(--font-mono)",
+          fontSize: 12,
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <span>{diff?.files.length ?? 0} files</span>
-          <span style={{ color: "var(--green)", fontWeight: 600 }}>+{diff?.totalAdditions ?? 0}</span>
-          <span style={{ color: "var(--red)", fontWeight: 600 }}>-{diff?.totalDeletions ?? 0}</span>
+          <span style={{ color: "var(--green)" }}>+{diff?.totalAdditions ?? 0}</span>
+          <span style={{ color: "var(--red)" }}>-{diff?.totalDeletions ?? 0}</span>
+          {thread.branch && <span className="tag">{thread.branch}</span>}
         </div>
-        <button className="btn btn-sm" onClick={onRefresh}>
-          Refresh Diff
+        <button className="btn btn-xs" onClick={onRefresh}>
+          刷新 Diff
         </button>
       </div>
 
       <div className="diff-scroll">
         {!diff || diff.files.length === 0 ? (
-          <div className="empty-state">
-            <div style={{ fontWeight: 500, color: "var(--ink)" }}>Working tree clean</div>
+          <div style={{ padding: "56px 20px", textAlign: "center", color: "var(--ink-2)" }}>
+            <div style={{ color: "var(--ink)", fontWeight: 500, marginBottom: 6 }}>
+              当前工作区干净，暂无未提交改动
+            </div>
             <div style={{ fontSize: 12 }}>
-              Changes made by the agent appear here automatically. Hover any diff line and click{" "}
-              <code>+</code> to leave PR-style inline feedback.
+              Agent 修改代码后会实时出现在这里，悬停任意代码行点击 <code>+</code> 即可留 PR 行内批注并一键发回修改。
             </div>
           </div>
         ) : (
@@ -118,8 +88,8 @@ export function DiffReviewPane({
             <div key={file.path} className="diff-file">
               <div className="diff-file-head">
                 <span>{file.path}</span>
-                <span style={{ display: "flex", gap: 6 }}>
-                  <span className="pill">{file.status}</span>
+                <span style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                  <span className="tag">{file.status}</span>
                   <span style={{ color: "var(--green)" }}>+{file.additions}</span>
                   <span style={{ color: "var(--red)" }}>-{file.deletions}</span>
                 </span>
@@ -127,8 +97,8 @@ export function DiffReviewPane({
               <table className="diff-table">
                 <tbody>
                   {file.hunks.map((hunk, hi) => (
-                    <>
-                      <tr key={`h-${hi}`} className="diff-hunk">
+                    <Fragment key={`h-${hi}`}>
+                      <tr className="diff-hunk">
                         <td colSpan={4}>{hunk.header}</td>
                       </tr>
                       {hunk.lines.map((line, li) => {
@@ -144,7 +114,7 @@ export function DiffReviewPane({
                           <tr key={`l-${hi}-${li}`} className={rowCls}>
                             <td className="diff-add-btn">
                               <button
-                                title="Add inline comment"
+                                title="对此行添加批注"
                                 onClick={() => {
                                   setDraft({
                                     path: file.path,
@@ -167,7 +137,7 @@ export function DiffReviewPane({
                           </tr>
                         );
                       })}
-                    </>
+                    </Fragment>
                   ))}
                 </tbody>
               </table>
@@ -177,45 +147,53 @@ export function DiffReviewPane({
       </div>
 
       {draft && (
-        <div className="review-tray" style={{ background: "#f0f6ff" }}>
-          <div style={{ fontSize: 12, fontFamily: "var(--font-mono)" }}>
-            Comment on <strong>{draft.path}:{draft.line}</strong>
+        <div className="diff-footer" style={{ background: "var(--elevated)" }}>
+          <div style={{ fontFamily: "var(--font-mono)", fontSize: 12, color: "var(--indigo)" }}>
+            行内批注 · {draft.path}:{draft.line}
           </div>
           <textarea
             rows={2}
             value={draftText}
             onChange={(e) => setDraftText(e.target.value)}
-            placeholder="Write what the agent should change on this line..."
+            placeholder="写清楚要 Agent 怎么改这行..."
             style={{
               width: "100%",
-              padding: "6px 8px",
+              padding: "7px 9px",
               borderRadius: 6,
               border: "1px solid var(--hairline-strong)",
+              background: "var(--ground)",
+              outline: "none",
             }}
           />
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 6 }}>
-            <button className="btn btn-sm" onClick={() => setDraft(null)}>
-              Cancel
+            <button className="btn btn-xs" onClick={() => setDraft(null)}>
+              取消
             </button>
-            <button className="btn btn-primary btn-sm" onClick={addDraftComment}>
-              Add to Review
+            <button className="btn btn-pill btn-xs" onClick={addDraftComment}>
+              加入评审列表
             </button>
           </div>
         </div>
       )}
 
       {comments.length > 0 && (
-        <div className="review-tray">
+        <div className="diff-footer" style={{ background: "var(--elevated)" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <strong style={{ fontSize: 12.5 }}>
-              Staged Review Comments ({comments.length})
-            </strong>
+            <strong style={{ fontSize: 12.5 }}>已暂存批注 ({comments.length})</strong>
             <button
-              className="btn btn-primary btn-sm"
+              className="btn btn-pill btn-xs"
               disabled={busy}
-              onClick={handleSendReview}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  await onSendReview(comments);
+                  setComments([]);
+                } finally {
+                  setBusy(false);
+                }
+              }}
             >
-              Send {comments.length} Comments to Agent
+              发送 {comments.length} 条批注给 Agent 修改
             </button>
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 4, maxHeight: 110, overflowY: "auto" }}>
@@ -226,21 +204,22 @@ export function DiffReviewPane({
                   display: "flex",
                   justifyContent: "space-between",
                   gap: 8,
-                  fontSize: 12,
-                  background: "var(--surface)",
                   padding: "4px 8px",
                   borderRadius: 6,
                   border: "1px solid var(--hairline)",
+                  background: "var(--ground)",
+                  fontSize: 12,
                 }}
               >
                 <span>
-                  <code>
+                  <code style={{ color: "var(--indigo)" }}>
                     {c.path}:{c.line}
                   </code>{" "}
                   — {c.comment}
                 </span>
                 <button
-                  style={{ border: "none", background: "transparent", cursor: "pointer", color: "var(--ink-tertiary)" }}
+                  className="icon-btn"
+                  style={{ height: 18, padding: "0 4px" }}
                   onClick={() => setComments((prev) => prev.filter((x) => x.id !== c.id))}
                 >
                   ×
@@ -251,35 +230,55 @@ export function DiffReviewPane({
         </div>
       )}
 
-      <div className="review-tray" style={{ background: "var(--surface)" }}>
+      <div className="diff-footer">
         <div style={{ display: "flex", gap: 6 }}>
           <input
             value={commitMsg}
             onChange={(e) => setCommitMsg(e.target.value)}
-            placeholder="Commit / squash message..."
+            placeholder="Commit / Squash Merge 说明..."
             style={{
               flex: 1,
-              padding: "5px 9px",
-              borderRadius: 8,
+              height: 30,
+              padding: "0 10px",
+              borderRadius: 6,
               border: "1px solid var(--hairline-strong)",
-              fontSize: 12.5,
+              background: "var(--ground)",
+              fontSize: 12,
+              outline: "none",
             }}
           />
           <button
-            className="btn btn-sm"
+            className="btn btn-xs"
+            style={{ height: 30 }}
             disabled={busy || !diff || diff.files.length === 0}
-            onClick={handleCommit}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await onCommit(commitMsg.trim() || `chore: ${thread.title}`);
+                setCommitMsg("");
+              } finally {
+                setBusy(false);
+              }
+            }}
           >
             Commit
           </button>
           {thread.isWorktree && (
             <button
-              className="btn btn-primary btn-sm"
+              className="btn btn-pill btn-xs"
+              style={{ height: 30 }}
               disabled={busy}
-              onClick={handleMerge}
-              title={`Squash merge into ${thread.baseBranch ?? "main"} and remove worktree`}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  await onMergeWorktree(commitMsg.trim() || `feat: ${thread.title}`);
+                  setCommitMsg("");
+                } finally {
+                  setBusy(false);
+                }
+              }}
             >
-              Squash Merge &amp; Clean
+              Squash Merge &amp; 清理
             </button>
           )}
         </div>

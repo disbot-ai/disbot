@@ -252,6 +252,14 @@ export async function startPilotDaemon(opts: DaemonOptions = {}) {
         }
 
         const threadDeleteMatch = /^\/api\/threads\/([^/]+)$/.exec(url.pathname);
+        if (req.method === "PATCH" && threadDeleteMatch) {
+          const threadId = decodeURIComponent(threadDeleteMatch[1]!);
+          const patch = await readJsonBody<{ title?: string; taskGroup?: string | null }>(req);
+          const updated = db.updateThread(threadId, patch);
+          if (!updated) return sendJson(res, 404, { error: "Thread not found" });
+          broadcast({ type: "thread.updated", thread: updated });
+          return sendJson(res, 200, { thread: updated });
+        }
         if (req.method === "DELETE" && threadDeleteMatch) {
           const threadId = decodeURIComponent(threadDeleteMatch[1]!);
           await orchestrator.deleteThread(threadId, url.searchParams.get("cleanup") !== "false");

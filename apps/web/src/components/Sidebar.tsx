@@ -1,6 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type {
-  AttentionBucket,
   CreateThreadRequest,
   CustomApiConfig,
   EffortLevel,
@@ -11,55 +10,79 @@ import type {
 } from "@pilot/contracts";
 import { api } from "../api.js";
 
-const BUCKET_META: Array<{ key: AttentionBucket; label: string }> = [
-  { key: "needs_attention", label: "Needs Attention" },
-  { key: "ready_for_review", label: "Ready for Review" },
-  { key: "running", label: "Running" },
-  { key: "idle", label: "Idle" },
-  { key: "archived", label: "Archived" },
-];
+export type SidebarMode = "directory" | "task";
 
 const PROVIDER_SHORT: Record<ProviderId, string> = {
   claude: "Claude",
   codex: "Codex",
-  antigravity: "Google AGY",
-  deepseek: "DeepSeek",
+  antigravity: "AGY",
+  deepseek: "DSH",
 };
+
+function dirBasename(fullPath: string): string {
+  const parts = fullPath.replace(/\/+$/, "").split("/");
+  return parts[parts.length - 1] || fullPath;
+}
+
+function statusDotClass(t: Thread): string {
+  if (t.attentionBucket === "needs_attention") return "dot-amber";
+  if (t.attentionBucket === "running") return "dot-indigo";
+  if (t.attentionBucket === "ready_for_review") return "dot-green";
+  return "dot-muted";
+}
 
 interface SidebarProps {
   providers: ProviderStatus[];
   threads: Thread[];
-  activeThreadId: string | null;
+  openThreadIds: string[];
+  focusedThreadId: string | null;
   defaultCwd: string;
-  onSelectThread: (id: string) => void;
+  mode: SidebarMode;
+  theme: "dark" | "light";
+  mobileOpen: boolean;
+  onModeChange: (m: SidebarMode) => void;
+  onToggleTheme: () => void;
+  onOpenPalette: () => void;
+  onOpenThread: (id: string, opts?: { addColumn?: boolean }) => void;
   onCreateThread: (req: CreateThreadRequest) => Promise<void>;
-  className?: string;
+  onCloseMobile: () => void;
 }
 
 export function Sidebar({
   providers,
   threads,
-  activeThreadId,
+  openThreadIds,
+  focusedThreadId,
   defaultCwd,
-  onSelectThread,
+  mode,
+  theme,
+  mobileOpen,
+  onModeChange,
+  onToggleTheme,
+  onOpenPalette,
+  onOpenThread,
   onCreateThread,
-  className = "",
+  onCloseMobile,
 }: SidebarProps) {
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const [showNew, setShowNew] = useState(false);
   const [showApiModal, setShowApiModal] = useState(false);
+
+  // New Thread form state
   const [provider, setProvider] = useState<ProviderId>("claude");
   const [model, setModel] = useState("default");
   const [customModel, setCustomModel] = useState("");
   const [effort, setEffort] = useState<EffortLevel>("high");
   const [permissionMode, setPermissionMode] = useState<PermissionMode>("default");
   const [repoRoot, setRepoRoot] = useState(defaultCwd);
+  const [taskGroup, setTaskGroup] = useState("");
   const [createWorktree, setCreateWorktree] = useState(true);
   const [branchName, setBranchName] = useState("");
   const [initialPrompt, setInitialPrompt] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Local Custom API settings (e.g. DeepSeek Anthropic-compatible endpoint / generic API)
+  // Local Custom API settings
   const [apiSettings, setApiSettings] = useState<Record<string, CustomApiConfig>>({});
   const [apiTarget, setApiTarget] = useState<"deepseek" | "claude">("deepseek");
   const [apiSaved, setApiSaved] = useState(false);
@@ -74,10 +97,11 @@ export function Sidebar({
     if (modelObj?.defaultEffort) setEffort(modelObj.defaultEffort);
   }, [provider, selectedProvider]);
 
-  const openModal = () => {
+  const openNewModal = (preset?: { repoRoot?: string; taskGroup?: string }) => {
     const firstInstalled = providers.find((p) => p.installed)?.id ?? "claude";
     setProvider(firstInstalled);
-    if (!repoRoot) setRepoRoot(defaultCwd);
+    setRepoRoot(preset?.repoRoot || defaultCwd);
+    setTaskGroup(preset?.taskGroup || "");
     setError(null);
     setShowNew(true);
   };
@@ -93,7 +117,46 @@ export function Sidebar({
     setShowApiModal(true);
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const grouped = useMemo(() => {
+    const map = new Map<
+      string,
+      { key: string; label: string; subtitle?: string; hasAttention: boolean; threads: Thread[] }
+    >();
+
+    for (const t of threads) {
+      const key =
+        mode === "directory"
+          ? t.repoRoot
+          : t.taskGroup?.trim() || "__ungrouped__";
+      const label =
+        mode === "directory"
+          ? dirBasename(t.repoRoot)
+          : t.taskGroup?.trim() || "独立会话";
+      const existing = map.get(key);
+      const attn = t.attentionBucket === "needs_attention";
+      if (existing) {
+        existing.threads.push(t);
+        if (attn) existing.hasAttention = true;
+      } else {
+        map.set(key, {
+          key,
+          label,
+          subtitle: mode === "directory" ? t.repoRoot : undefined,
+          hasAttention: attn,
+          threads: [t],
+        });
+      }
+    }
+
+    return [...map.values()].sort((a, b) => {
+      if (a.hasAttention !== b.hasAttention) return a.hasAttention ? -1 : 1;
+      const aLatest = Math.max(...a.threads.map((x) => x.updatedAt));
+      const bLatest = Math.max(...b.threads.map((x) => x.updatedAt));
+      return bLatest - aLatest;
+    });
+  }, [threads, mode]);
+
+  const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
     setError(null);
@@ -105,6 +168,7 @@ export function Sidebar({
         effort,
         permissionMode,
         repoRoot: repoRoot.trim() || defaultCwd,
+        taskGroup: taskGroup.trim() || undefined,
         createWorktree,
         branchName: branchName.trim() || undefined,
         initialPrompt: initialPrompt.trim() || undefined,
@@ -127,234 +191,292 @@ export function Sidebar({
     }));
   };
 
-  const saveApiSettings = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await api.saveSettings(apiSettings);
-    setApiSaved(true);
-  };
-
   return (
-    <aside className={`pane pane-sidebar ${className}`}>
-      <div className="pane-header">
-        <div className="brand-row">
-          <span className="brand-dot" />
+    <aside className={`sidebar ${mobileOpen ? "mobile-open" : ""}`}>
+      <div className="sidebar-top">
+        <div className="brand-mark">
+          <span className="brand-icon">P</span>
           <span>Pilot</span>
-          <span className="pill" title="Zero telemetry by architecture">
-            Local
-          </span>
         </div>
-        <div style={{ display: "flex", gap: 5 }}>
-          <button className="btn btn-sm" onClick={openApiSettings} title="Configure DeepSeek / Generic API endpoints">
+        <div style={{ display: "flex", alignItems: "center", gap: 2 }}>
+          <button className="icon-btn" onClick={onOpenPalette} title="命令面板 (⌘K)">
+            <span style={{ fontFamily: "var(--font-mono)", fontSize: 11 }}>⌘K</span>
+          </button>
+          <button className="icon-btn" onClick={openApiSettings} title="通用 API / DeepSeek 设置">
             API
           </button>
-          <button className="btn btn-primary btn-sm" onClick={openModal}>
-            + Thread
+          <button
+            className="icon-btn"
+            onClick={onToggleTheme}
+            title={theme === "dark" ? "切换亮色" : "切换曜石暗黑"}
+          >
+            {theme === "dark" ? "☀" : "☾"}
           </button>
         </div>
       </div>
 
-      <div className="provider-strip">
-        {providers.map((p) => (
-          <div
-            key={p.id}
-            className="provider-chip"
-            title={
-              p.installed
-                ? `${p.label} (${p.version ?? p.binaryPath}) · ${p.models.length} models`
-                : p.installHint
-            }
-          >
-            <span className={`status-dot ${p.installed ? "dot-on" : "dot-off"}`} />
-            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-              {PROVIDER_SHORT[p.id]}
-            </span>
-          </div>
-        ))}
+      <div className="sidebar-mode-bar">
+        <button
+          className={`mode-tab ${mode === "directory" ? "active" : ""}`}
+          onClick={() => onModeChange("directory")}
+        >
+          按目录
+        </button>
+        <button
+          className={`mode-tab ${mode === "task" ? "active" : ""}`}
+          onClick={() => onModeChange("task")}
+        >
+          按任务
+        </button>
       </div>
 
-      <div className="inbox-scroll">
-        {threads.length === 0 ? (
-          <div className="empty-state" style={{ padding: "40px 12px" }}>
-            <div style={{ fontWeight: 500, color: "var(--ink)" }}>No threads yet</div>
-            <div style={{ fontSize: 12 }}>
-              Start an isolated thread with Claude, Codex, Google Antigravity, or DeepSeek (dsh).
-            </div>
+      <div className="sidebar-list">
+        {grouped.length === 0 ? (
+          <div style={{ padding: "32px 12px", textAlign: "center", color: "var(--ink-2)", fontSize: 12 }}>
+            还没有会话。
+            <br />
+            点下方「+ 新会话」或在中间启动卡开一条。
           </div>
         ) : (
-          BUCKET_META.map(({ key, label }) => {
-            const items = threads.filter((t) => t.attentionBucket === key);
-            if (items.length === 0) return null;
+          grouped.map((g) => {
+            const isCollapsed = Boolean(collapsedGroups[g.key]);
             return (
-              <div key={key}>
-                <div className="bucket-label">
-                  <span>{label}</span>
-                  <span>{items.length}</span>
-                </div>
-                {items.map((t) => (
+              <div key={g.key} className="group-block">
+                <div
+                  className="group-header"
+                  title={g.subtitle || g.label}
+                  onClick={() =>
+                    setCollapsedGroups((prev) => ({ ...prev, [g.key]: !prev[g.key] }))
+                  }
+                >
+                  <div className="group-title">
+                    <span style={{ fontSize: 10, color: "var(--ink-3)" }}>
+                      {isCollapsed ? "▸" : "▾"}
+                    </span>
+                    {g.hasAttention && <span className="dot dot-amber" />}
+                    <span>{g.label}</span>
+                    <span style={{ fontFamily: "var(--font-mono)", fontSize: 10.5, color: "var(--ink-3)" }}>
+                      {g.threads.length}
+                    </span>
+                  </div>
                   <button
-                    key={t.id}
-                    className={`thread-item ${t.id === activeThreadId ? "active" : ""}`}
-                    onClick={() => onSelectThread(t.id)}
+                    className="group-add"
+                    title={mode === "directory" ? `在 ${g.label} 下新建会话` : `在任务「${g.label}」下新建子会话`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openNewModal(
+                        mode === "directory"
+                          ? { repoRoot: g.key }
+                          : {
+                              repoRoot: g.threads[0]?.repoRoot ?? defaultCwd,
+                              taskGroup: g.key === "__ungrouped__" ? "" : g.key,
+                            },
+                      );
+                    }}
                   >
-                    <div className="thread-item-top">
-                      <span className="thread-title">{t.title}</span>
-                      <span
-                        className={`status-dot ${
-                          t.attentionBucket === "needs_attention"
-                            ? "dot-warn"
-                            : t.attentionBucket === "running"
-                              ? "dot-run"
-                              : t.attentionBucket === "ready_for_review"
-                                ? "dot-on"
-                                : "dot-off"
-                        }`}
-                      />
-                    </div>
-                    <div className="thread-meta">
-                      <span>{PROVIDER_SHORT[t.provider]}</span>
-                      {t.model && t.model !== "default" && (
-                        <>
-                          <span>·</span>
-                          <span style={{ fontFamily: "var(--font-mono)", maxWidth: 110, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                            {t.model}
-                          </span>
-                        </>
-                      )}
-                      {t.surfaces.length > 0 && (
-                        <span className="pill" style={{ marginLeft: "auto", padding: "0 6px" }}>
-                          {t.surfaces.length} surf
-                        </span>
-                      )}
-                    </div>
+                    +
                   </button>
-                ))}
+                </div>
+
+                {!isCollapsed &&
+                  g.threads.map((t) => {
+                    const isOpen = openThreadIds.includes(t.id);
+                    const isFocused = focusedThreadId === t.id;
+                    return (
+                      <div
+                        key={t.id}
+                        className={`thread-row ${isFocused ? "open" : ""}`}
+                        onClick={() => {
+                          onOpenThread(t.id);
+                          onCloseMobile();
+                        }}
+                      >
+                        <span className={`dot ${statusDotClass(t)}`} />
+                        <div className="thread-row-main">
+                          <div className="thread-row-title">{t.title}</div>
+                          <div className="thread-row-sub">
+                            <span>{PROVIDER_SHORT[t.provider]}</span>
+                            {t.surfaces.length > 0 && (
+                              <span style={{ color: "var(--indigo)" }}>· {t.surfaces.length} surf</span>
+                            )}
+                            {isOpen && <span style={{ color: "var(--green)" }}>· 已开</span>}
+                          </div>
+                        </div>
+                        <div className="thread-row-actions">
+                          {!isOpen && openThreadIds.length > 0 && (
+                            <button
+                              className="icon-btn"
+                              style={{ height: 22, padding: "0 5px", fontSize: 11 }}
+                              title="并排打开一个新聊天框"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onOpenThread(t.id, { addColumn: true });
+                                onCloseMobile();
+                              }}
+                            >
+                              +列
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
               </div>
             );
           })
         )}
       </div>
 
+      <div className="sidebar-footer">
+        <div className="engine-health-row">
+          <div className="engine-dots">
+            {providers.map((p) => (
+              <span
+                key={p.id}
+                className="engine-dot-item"
+                title={p.installed ? `${p.label} (${p.version ?? "OK"})` : p.installHint}
+              >
+                <span className={`dot ${p.installed ? "dot-green" : "dot-muted"}`} />
+                {PROVIDER_SHORT[p.id]}
+              </span>
+            ))}
+          </div>
+          <span style={{ fontSize: 10, color: "var(--ink-3)" }}>0 telem</span>
+        </div>
+
+        <button className="btn btn-pill" style={{ width: "100%" }} onClick={() => openNewModal()}>
+          + 新会话
+        </button>
+      </div>
+
       {showNew && (
         <div className="modal-backdrop" onClick={() => setShowNew(false)}>
-          <form className="modal-card" onClick={(e) => e.stopPropagation()} onSubmit={handleSubmit}>
+          <form className="modal-card" onClick={(e) => e.stopPropagation()} onSubmit={handleCreate}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <strong style={{ fontSize: 15 }}>New Agent Thread</strong>
-              <button type="button" className="btn btn-sm" onClick={() => setShowNew(false)}>
-                Close
+              <strong style={{ fontSize: 14.5 }}>新建 AI 会话</strong>
+              <button type="button" className="icon-btn" onClick={() => setShowNew(false)}>
+                ✕
               </button>
             </div>
 
             <div className="field-row">
-              <div className="field" style={{ flex: 1 }}>
-                <label>Engine</label>
-                <select
-                  value={provider}
-                  onChange={(e) => setProvider(e.target.value as ProviderId)}
-                >
+              <div className="field">
+                <label>引擎 (3+1)</label>
+                <select value={provider} onChange={(e) => setProvider(e.target.value as ProviderId)}>
                   {providers.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.label} {p.installed ? "✓" : "(not installed)"}
+                      {p.label} {p.installed ? "✓" : "(未安装)"}
                     </option>
                   ))}
                 </select>
               </div>
-              <div className="field" style={{ flex: 1 }}>
-                <label>Model</label>
+              <div className="field">
+                <label>模型</label>
                 <select value={model} onChange={(e) => setModel(e.target.value)}>
                   {availableModels.map((m) => (
                     <option key={m.id} value={m.id}>
                       {m.label}
                     </option>
                   ))}
-                  <option value="__custom__">Custom model ID...</option>
+                  <option value="__custom__">自定义模型 ID...</option>
                 </select>
               </div>
             </div>
 
             {model === "__custom__" && (
               <div className="field">
-                <label>Custom Model ID</label>
+                <label>自定义模型 ID</label>
                 <input
                   value={customModel}
                   onChange={(e) => setCustomModel(e.target.value)}
-                  placeholder="e.g. claude-opus-4-6 / deepseek-v4-pro / gpt-5.6"
+                  placeholder="deepseek-v4-pro / claude-opus-4-6 / gpt-5.6"
                 />
               </div>
             )}
 
             <div className="field-row">
-              <div className="field" style={{ flex: 1 }}>
-                <label>Reasoning Effort</label>
+              <div className="field">
+                <label>思考强度 (Effort)</label>
                 <select value={effort} onChange={(e) => setEffort(e.target.value as EffortLevel)}>
-                  <option value="low">Low</option>
-                  <option value="medium">Medium</option>
-                  <option value="high">High</option>
-                  <option value="xhigh">XHigh</option>
-                  <option value="max">Max</option>
+                  <option value="low">low</option>
+                  <option value="medium">medium</option>
+                  <option value="high">high</option>
+                  <option value="xhigh">xhigh</option>
+                  <option value="max">max</option>
                 </select>
               </div>
-              <div className="field" style={{ flex: 1 }}>
-                <label>Permissions</label>
+              <div className="field">
+                <label>权限策略</label>
                 <select
                   value={permissionMode}
                   onChange={(e) => setPermissionMode(e.target.value as PermissionMode)}
                 >
-                  <option value="default">Ask on risky actions</option>
-                  <option value="acceptEdits">Auto-accept file edits</option>
-                  <option value="plan">Plan only (read-only)</option>
-                  <option value="bypass">Full auto (bypass)</option>
+                  <option value="default">高危操作前询问</option>
+                  <option value="acceptEdits">自动接受改文件</option>
+                  <option value="plan">仅规划 (只读)</option>
+                  <option value="bypass">全自动放行</option>
                 </select>
               </div>
             </div>
 
-            <div className="field">
-              <label>Repository / Working Directory</label>
-              <input
-                value={repoRoot}
-                onChange={(e) => setRepoRoot(e.target.value)}
-                placeholder="/Users/you/project"
-                required
-              />
+            <div className="field-row">
+              <div className="field" style={{ flex: 2 }}>
+                <label>代码目录</label>
+                <input
+                  value={repoRoot}
+                  onChange={(e) => setRepoRoot(e.target.value)}
+                  placeholder="/Users/you/project"
+                  required
+                />
+              </div>
+              <div className="field" style={{ flex: 1 }}>
+                <label>所属任务组 (可选)</label>
+                <input
+                  value={taskGroup}
+                  onChange={(e) => setTaskGroup(e.target.value)}
+                  placeholder="如：支付回调联调"
+                />
+              </div>
             </div>
 
-            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
+            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: "var(--ink-2)" }}>
               <input
                 type="checkbox"
                 checked={createWorktree}
                 onChange={(e) => setCreateWorktree(e.target.checked)}
               />
-              Create isolated Git worktree (auto-copies local .env*)
+              自动创建隔离 Git Worktree（自动拷贝本地 .env*）
             </label>
 
             {createWorktree && (
               <div className="field">
-                <label>Branch Name (optional)</label>
+                <label>分支名 (可选)</label>
                 <input
                   value={branchName}
                   onChange={(e) => setBranchName(e.target.value)}
-                  placeholder="feat/auth-refactor"
+                  placeholder="feat/my-task"
                 />
               </div>
             )}
 
             <div className="field">
-              <label>Initial Prompt (optional)</label>
+              <label>首条指令 (可选)</label>
               <textarea
                 rows={3}
                 value={initialPrompt}
                 onChange={(e) => setInitialPrompt(e.target.value)}
-                placeholder="Describe the task..."
+                placeholder="告诉这个 Agent 要做什么..."
               />
             </div>
 
-            {error && <div className="pill pill-danger">{error}</div>}
+            {error && <div className="tag tag-red">{error}</div>}
 
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
               <button type="button" className="btn" onClick={() => setShowNew(false)}>
-                Cancel
+                取消
               </button>
-              <button type="submit" className="btn btn-primary" disabled={submitting}>
-                {submitting ? "Creating..." : "Start Thread"}
+              <button type="submit" className="btn btn-pill" disabled={submitting}>
+                {submitting ? "启动中..." : "创建并打开"}
               </button>
             </div>
           </form>
@@ -363,29 +485,36 @@ export function Sidebar({
 
       {showApiModal && (
         <div className="modal-backdrop" onClick={() => setShowApiModal(false)}>
-          <form className="modal-card" onClick={(e) => e.stopPropagation()} onSubmit={saveApiSettings}>
+          <form
+            className="modal-card"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={async (e) => {
+              e.preventDefault();
+              await api.saveSettings(apiSettings);
+              setApiSaved(true);
+            }}
+          >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <strong style={{ fontSize: 15 }}>Generic API / DeepSeek Settings</strong>
-              <button type="button" className="btn btn-sm" onClick={() => setShowApiModal(false)}>
-                Close
+              <strong style={{ fontSize: 14.5 }}>DeepSeek / 通用 API 本地配置</strong>
+              <button type="button" className="icon-btn" onClick={() => setShowApiModal(false)}>
+                ✕
               </button>
             </div>
-            <div style={{ fontSize: 12, color: "var(--ink-secondary)" }}>
-              Stored strictly in your local SQLite DB (~/.pilot/pilot.db) and injected per-process.
-              Never touches your global ~/.claude/settings.json or uploads anything.
+            <div style={{ fontSize: 12, color: "var(--ink-2)" }}>
+              仅保存在本机 <code>~/.pilot/pilot.db</code>，按子进程环境变量注入，绝不修改全局配置、零上传。
             </div>
             <div className="field">
-              <label>Target Harness</label>
+              <label>目标 Harness</label>
               <select
                 value={apiTarget}
                 onChange={(e) => setApiTarget(e.target.value as "deepseek" | "claude")}
               >
                 <option value="deepseek">DeepSeek Harness (dsh ACP)</option>
-                <option value="claude">Claude Code Harness (Anthropic-compatible API)</option>
+                <option value="claude">Claude Code Harness (Anthropic 兼容端点)</option>
               </select>
             </div>
             <div className="field">
-              <label>Base URL (optional)</label>
+              <label>Base URL</label>
               <input
                 value={currentApiCfg.baseUrl ?? ""}
                 onChange={(e) => updateApiField("baseUrl", e.target.value)}
@@ -397,7 +526,7 @@ export function Sidebar({
               />
             </div>
             <div className="field">
-              <label>API Key (optional)</label>
+              <label>API Key</label>
               <input
                 type="password"
                 value={currentApiCfg.apiKey ?? ""}
@@ -406,20 +535,20 @@ export function Sidebar({
               />
             </div>
             <div className="field">
-              <label>Override Model (optional)</label>
+              <label>默认模型覆盖 (可选)</label>
               <input
                 value={currentApiCfg.model ?? ""}
                 onChange={(e) => updateApiField("model", e.target.value)}
                 placeholder="deepseek-v4-pro"
               />
             </div>
-            {apiSaved && <div className="pill pill-ok">Saved locally</div>}
+            {apiSaved && <div className="tag tag-green">已保存到本地 SQLite</div>}
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
               <button type="button" className="btn" onClick={() => setShowApiModal(false)}>
-                Close
+                关闭
               </button>
-              <button type="submit" className="btn btn-primary">
-                Save Locally
+              <button type="submit" className="btn btn-pill">
+                保存
               </button>
             </div>
           </form>

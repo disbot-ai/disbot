@@ -46,6 +46,7 @@ export class PilotDb {
       CREATE TABLE IF NOT EXISTS threads (
         id TEXT PRIMARY KEY,
         title TEXT NOT NULL,
+        task_group TEXT,
         provider TEXT NOT NULL,
         model TEXT,
         provider_session_id TEXT,
@@ -107,6 +108,12 @@ export class PilotDb {
         value TEXT NOT NULL
       );
     `);
+
+    // Safe online migration for existing local databases created before task_group existed
+    const cols = this.db.prepare(`PRAGMA table_info(threads)`).all() as Array<{ name: string }>;
+    if (!cols.some((c) => c.name === "task_group")) {
+      this.db.exec(`ALTER TABLE threads ADD COLUMN task_group TEXT;`);
+    }
   }
 
   close(): void {
@@ -116,6 +123,7 @@ export class PilotDb {
   createThread(input: {
     id: string;
     title: string;
+    taskGroup?: string | null;
     provider: ProviderId;
     model?: string | null;
     repoRoot: string;
@@ -127,12 +135,13 @@ export class PilotDb {
     const now = Date.now();
     this.db
       .prepare(
-        `INSERT INTO threads (id, title, provider, model, repo_root, cwd, branch, base_branch, is_worktree, status, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'idle', ?, ?)`,
+        `INSERT INTO threads (id, title, task_group, provider, model, repo_root, cwd, branch, base_branch, is_worktree, status, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'idle', ?, ?)`,
       )
       .run(
         input.id,
         input.title,
+        input.taskGroup ?? null,
         input.provider,
         input.model ?? null,
         input.repoRoot,
@@ -165,6 +174,7 @@ export class PilotDb {
     id: string,
     patch: Partial<{
       title: string;
+      taskGroup: string | null;
       provider: ProviderId;
       model: string | null;
       providerSessionId: string | null;
@@ -180,6 +190,10 @@ export class PilotDb {
     if (patch.title !== undefined) {
       sets.push("title = ?");
       values.push(patch.title);
+    }
+    if (patch.taskGroup !== undefined) {
+      sets.push("task_group = ?");
+      values.push(patch.taskGroup);
     }
     if (patch.provider !== undefined) {
       sets.push("provider = ?");
@@ -379,6 +393,7 @@ export class PilotDb {
     return {
       id,
       title: String(r.title),
+      taskGroup: r.task_group ? String(r.task_group) : null,
       provider: String(r.provider) as ProviderId,
       model: r.model ? String(r.model) : null,
       providerSessionId: r.provider_session_id ? String(r.provider_session_id) : null,
