@@ -113,23 +113,129 @@ textarea {
   overflow: hidden;
 }
 
-/* ---------- Component 1: Minimal Directory Sidebar ---------- */
+/* ---------- Component 1: Minimal Directory Sidebar (Orca × Apple) ---------- */
 .sidebar {
-  width: 276px;
-  min-width: 276px;
+  width: 264px;
+  min-width: 264px;
   height: 100%;
   display: flex;
   flex-direction: column;
   background: var(--bg);
   border-right: 1px solid var(--hairline);
+  transition: width 260ms var(--ease-spring), min-width 260ms var(--ease-spring);
 }
 
 .sidebar-brand {
-  height: 60px;
-  padding: 0 20px;
+  height: 46px;
+  padding: 0 14px 0 18px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  border-bottom: 1px solid transparent;
+}
+
+.icon-toggle {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: var(--text-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 150ms var(--ease-out-quart), color 150ms var(--ease-out-quart);
+}
+
+.icon-toggle:hover {
+  background: rgba(0, 0, 0, 0.055);
+  color: var(--text);
+}
+
+.icon-toggle.active {
+  background: var(--accent-soft);
+  color: var(--accent-link);
+}
+
+.icon-toggle:active {
+  transform: scale(0.95);
+}
+
+.sidebar-search-wrap {
+  padding: 2px 14px 10px;
+}
+
+.sidebar-search {
+  width: 100%;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: rgba(0, 0, 0, 0.045);
+  font-size: 13.5px;
+  color: var(--text);
+  outline: none;
+  transition: background 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.sidebar-search::placeholder {
+  color: var(--text-3);
+}
+
+.sidebar-search:focus {
+  background: var(--surface);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px 6px 8px;
+}
+
+.section-head .section-caption {
+  padding: 0;
+}
+
+.wt-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--text-3);
+  overflow: hidden;
+}
+
+.wt-branch {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wt-age {
+  font-size: 11.5px;
+  color: var(--text-4);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.wt-mini-pill {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.045);
+  color: var(--text-2);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 17px;
+  flex-shrink: 0;
 }
 
 .brand-wordmark {
@@ -993,9 +1099,9 @@ textarea {
 /* State 2: Floating Apple Liquid Glass Popover inside the AI Chat Column */
 .glass-popover-stack {
   position: absolute;
-  right: 22px;
-  bottom: 132px;
-  width: min(440px, calc(100% - 44px));
+  right: 18px;
+  bottom: 164px;
+  width: min(420px, calc(100% - 36px));
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -1283,6 +1389,393 @@ textarea {
 }
 
 /* Mandatory Apple accessibility media queries (motion.md §8) */
+/* ============================================================================
+ * Orca-Inspired Recursive Split Panes, Unified Tab Bar & Right Inspector Drawer
+ * ============================================================================ */
+
+.workspace-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  position: relative;
+}
+
+.workspace-empty-topbar {
+  height: 46px;
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--hairline);
+  background: rgba(245, 245, 247, 0.78);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  flex-shrink: 0;
+}
+
+.split-node {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+.split-node.horizontal {
+  flex-direction: row;
+}
+
+.split-node.vertical {
+  flex-direction: column;
+}
+
+.split-child {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+.split-resizer {
+  flex-shrink: 0;
+  position: relative;
+  z-index: 6;
+  background: transparent;
+  transition: background 140ms ease;
+}
+
+.split-resizer.horizontal {
+  width: 5px;
+  margin: 0 -2px;
+  cursor: col-resize;
+}
+
+.split-resizer.vertical {
+  height: 5px;
+  margin: -2px 0;
+  cursor: row-resize;
+}
+
+.split-resizer::after {
+  content: "";
+  position: absolute;
+  background: var(--hairline);
+  transition: background 140ms ease;
+}
+
+.split-resizer.horizontal::after {
+  top: 0;
+  bottom: 0;
+  left: 2px;
+  width: 1px;
+}
+
+.split-resizer.vertical::after {
+  left: 0;
+  right: 0;
+  top: 2px;
+  height: 1px;
+}
+
+.split-resizer:hover::after,
+.split-resizer.dragging::after {
+  background: var(--accent);
+}
+
+.pane-leaf {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  position: relative;
+  overflow: hidden;
+}
+
+/* Unified 46px Apple Liquid Glass Tab Bar per Orca Pane */
+.pane-tabbar {
+  height: 46px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: rgba(245, 245, 247, 0.78);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: 1px solid var(--hairline);
+  flex-shrink: 0;
+  z-index: 5;
+}
+
+.pane-tabs-scroll {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.pane-tabs-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.pane-tab {
+  height: 32px;
+  min-width: 76px;
+  max-width: 210px;
+  padding: 0 8px 0 11px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  flex-shrink: 1;
+  user-select: none;
+  transition: background 150ms var(--ease-out-quart), color 150ms var(--ease-out-quart),
+    box-shadow 180ms var(--ease-out-quart);
+}
+
+.pane-tab:hover {
+  background: rgba(0, 0, 0, 0.045);
+  color: var(--text);
+}
+
+.pane-tab.active {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--hairline);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.pane-leaf.focused .pane-tab.active {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.07), inset 0 -2px 0 var(--accent);
+}
+
+.pane-tab-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pane-tab-close {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 13px;
+  line-height: 18px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 120ms ease, background 120ms ease, color 120ms ease;
+}
+
+.pane-tab:hover .pane-tab-close,
+.pane-tab.active .pane-tab-close {
+  opacity: 1;
+}
+
+.pane-tab-close:hover {
+  background: rgba(0, 0, 0, 0.08);
+  color: var(--text);
+}
+
+.pane-tabbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.pane-body {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+}
+
+/* Drag-to-split edge highlight overlay (Orca style) */
+.pane-drop-overlay {
+  position: absolute;
+  pointer-events: none;
+  z-index: 25;
+  background: rgba(0, 113, 227, 0.11);
+  border: 2px solid var(--accent);
+  border-radius: 12px;
+  transition: all 140ms var(--ease-out-quart);
+}
+
+.pane-drop-overlay.center { inset: 8px; }
+.pane-drop-overlay.right { top: 8px; right: 8px; bottom: 8px; left: 50%; }
+.pane-drop-overlay.left { top: 8px; left: 8px; bottom: 8px; right: 50%; }
+.pane-drop-overlay.bottom { left: 8px; right: 8px; bottom: 8px; top: 50%; }
+.pane-drop-overlay.top { left: 8px; right: 8px; top: 8px; bottom: 50%; }
+
+/* Right Contextual Drawer (Orca bots.jpg Inspector: Inbox + Diff) */
+.right-drawer {
+  width: 368px;
+  min-width: 368px;
+  height: 100%;
+  background: var(--surface);
+  border-left: 1px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+
+.right-drawer-head {
+  height: 46px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--hairline);
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  flex-shrink: 0;
+}
+
+.right-drawer-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Orca-style calm hairline thinking & 1-line collapsible tool disclosures */
+.thinking-line {
+  font-size: 13.5px;
+  color: var(--text-3);
+  border-bottom: 1px solid var(--hairline);
+  padding-bottom: 8px;
+}
+
+.thinking-line summary {
+  cursor: pointer;
+  font-weight: 500;
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  user-select: none;
+}
+
+.thinking-line summary:hover {
+  color: var(--text-2);
+}
+
+.tool-line {
+  background: var(--surface);
+  border-radius: 10px;
+  border: 1px solid var(--hairline);
+  padding: 7px 12px;
+  font-size: 13px;
+  transition: box-shadow 160ms ease;
+}
+
+.tool-line[open] {
+  box-shadow: var(--sh-card);
+}
+
+.tool-line summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  user-select: none;
+}
+
+.tool-line-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.tool-line-preview {
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Circular Apple Send / Stop buttons (Orca composer finish) */
+.composer-send-circle {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: none;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 17px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 140ms var(--ease-out-quart), background 140ms ease, opacity 140ms ease;
+}
+
+.composer-send-circle:hover:not(:disabled) {
+  background: var(--accent-link);
+}
+
+.composer-send-circle:active:not(:disabled) {
+  transform: scale(0.93);
+}
+
+.composer-send-circle:disabled {
+  opacity: 0.32;
+  cursor: not-allowed;
+}
+
+.composer-stop-circle {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--hairline);
+  background: var(--text);
+  color: #ffffff;
+  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -1297,7 +1790,10 @@ textarea {
 @media (prefers-reduced-transparency: reduce) {
   .glass-nav,
   .glass-popover,
-  .modal-sheet {
+  .modal-sheet,
+  .pane-tabbar,
+  .workspace-empty-topbar,
+  .right-drawer-head {
     background: var(--surface);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
@@ -1307,7 +1803,10 @@ textarea {
 @media (prefers-contrast: more) {
   .glass-nav,
   .glass-popover,
-  .modal-sheet {
+  .modal-sheet,
+  .pane-tabbar,
+  .workspace-empty-topbar,
+  .right-drawer-head {
     background: var(--surface);
     border: 1px solid rgba(0, 0, 0, 0.35);
   }

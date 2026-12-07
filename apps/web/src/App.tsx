@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   ApprovalDecision,
   ApprovalRequest,
@@ -16,18 +16,43 @@ import type {
   WsServerMessage,
 } from "@pilot/contracts";
 import { api, PilotSocket } from "./api.js";
-import { AgentChatPane } from "./components/AgentChatPane.js";
-import { DiffReviewPane } from "./components/DiffReviewPane.js";
-import { InboxView } from "./components/InboxView.js";
-import { NewSessionPanel } from "./components/NewSessionPanel.js";
+import { NewSessionModal, NewSessionPanel } from "./components/NewSessionPanel.js";
+import { RightDrawer, type RightDrawerTab } from "./components/RightDrawer.js";
 import { Sidebar } from "./components/Sidebar.js";
+import { SplitPaneWorkspace } from "./components/SplitPaneWorkspace.js";
+import { SoftwareAttachModal, type SurfaceViewState } from "./components/SurfaceViewport.js";
 import {
-  ExpandedSurfaceColumn,
-  SoftwareAttachModal,
-  type SurfaceViewState,
-} from "./components/SurfaceViewport.js";
+  chatTabId,
+  closeTabInLayout,
+  diffTabId,
+  findLeaf,
+  findTabLocation,
+  getAllLeaves,
+  moveTabToDropZone,
+  openTabInLayout,
+  removeTabsByPredicate,
+  setActiveTab,
+  surfaceTabId,
+  toggleLeafCollapse,
+  updateSplitRatio,
+  type DropZone,
+  type LayoutNode,
+  type TabItem,
+} from "./layoutTree.js";
 
-type ActiveView = "new" | "inbox" | "workspace";
+function findTopLeftLeafId(node: LayoutNode | null): string | null {
+  if (!node) return null;
+  if (node.type === "leaf") return node.id;
+  return findTopLeftLeafId(node.first);
+}
+
+function findTopRightLeafId(node: LayoutNode | null): string | null {
+  if (!node) return null;
+  if (node.type === "leaf") return node.id;
+  return node.direction === "horizontal"
+    ? findTopRightLeafId(node.second)
+    : findTopRightLeafId(node.first);
+}
 
 export function App() {
   const [providers, setProviders] = useState<ProviderStatus[]>([]);
@@ -36,18 +61,25 @@ export function App() {
   const [threads, setThreads] = useState<Thread[]>([]);
   const [approvals, setApprovals] = useState<ApprovalRequest[]>([]);
 
-  // Minimal 4-component workspace state
-  const [activeView, setActiveView] = useState<ActiveView>("new");
-  const [newPresetRepo, setNewPresetRepo] = useState<string | undefined>(undefined);
-  const [openThreadIds, setOpenThreadIds] = useState<string[]>([]);
-  const [collapsedByThread, setCollapsedByThread] = useState<Record<string, boolean>>({});
-  const [focusedThreadId, setFocusedThreadId] = useState<string | null>(null);
+  // Orca 3-zone shell state: collapsible Left Sidebar + Recursive Split Panes + Toggleable Right Drawer
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [rightDrawerOpen, setRightDrawerOpen] = useState(false);
+  const [rightDrawerTab, setRightDrawerTab] = useState<RightDrawerTab>("inbox");
 
-  // 3-state Web 栏 & 软件栏 visibility per surface binding: expanded <-> popover <-> hidden
+  const [layout, setLayout] = useState<LayoutNode | null>(null);
+  const [focusedLeafId, setFocusedLeafId] = useState<string | null>(null);
+
+  // New Session modal state (only shown as modal when workspace already has open panes!)
+  const [newModal, setNewModal] = useState<{
+    presetRepo?: string;
+    targetLeafId?: string | null;
+    splitDirection?: "horizontal" | "vertical";
+  } | null>(null);
+
+  // 3-state Web 栏 & 软件栏 visibility per binding: expanded (split tab) <-> popover (glass mini-window) <-> hidden
   const [surfaceStateByBinding, setSurfaceStateByBinding] = useState<
     Record<string, SurfaceViewState>
   >({});
-  const [expandedDiffThreadId, setExpandedDiffThreadId] = useState<string | null>(null);
   const [softwareModalThreadId, setSoftwareModalThreadId] = useState<string | null>(null);
   const [webAttachingByThread, setWebAttachingByThread] = useState<Record<string, boolean>>({});
 
@@ -84,7 +116,6 @@ export function App() {
             ? prev.map((t) => (t.id === msg.thread.id ? msg.thread : t))
             : [msg.thread, ...prev];
         });
-        // If an agent requests human takeover on a hidden surface, gently pop it back up as a glass popover
         for (const s of msg.thread.surfaces) {
           if (s.controlOwner === "human") {
             setSurfaceStateByBinding((prev) =>
@@ -94,13 +125,7 @@ export function App() {
         }
       } else if (msg.type === "thread.deleted") {
         setThreads((prev) => prev.filter((t) => t.id !== msg.threadId));
-        setOpenThreadIds((prev) => {
-          const next = prev.filter((id) => id !== msg.threadId);
-          if (next.length === 0) setActiveView("new");
-          return next;
-        });
-        setFocusedThreadId((cur) => (cur === msg.threadId ? null : cur));
-        setExpandedDiffThreadId((cur) => (cur === msg.threadId ? null : cur));
+        setLayout((cur) => removeTabsByPredicate(cur, (tab) => tab.threadId === msg.threadId));
       } else if (msg.type === "thread.event") {
         const tid = msg.event.threadId;
         setEventsByThread((prev) => {
@@ -130,7 +155,15 @@ export function App() {
     return () => sock.dispose();
   }, []);
 
-  // Load history + diff for every open thread
+  // Derive open thread IDs from the split layout tree & load history + diff automatically
+  const openThreadIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const leaf of getAllLeaves(layout)) {
+      for (const tab of leaf.tabs) ids.add(tab.threadId);
+    }
+    return [...ids];
+  }, [layout]);
+
   useEffect(() => {
     for (const id of openThreadIds) {
       if (!eventsByThread[id]) {
@@ -172,53 +205,109 @@ export function App() {
     socketRef.current?.send({ type: "surface.action", bindingId, action });
   }, []);
 
-  const openThreadInStage = (id: string, opts?: { addColumn?: boolean }) => {
-    setActiveView("workspace");
-    setFocusedThreadId(id);
-    setCollapsedByThread((prev) => ({ ...prev, [id]: false }));
-    setOpenThreadIds((prev) => {
-      if (prev.includes(id)) return prev;
-      if (opts?.addColumn) return [...prev, id];
-      return prev.length === 0 ? [id] : [...prev.filter((x) => collapsedByThread[x]), id];
+  const openThreadTab = (
+    threadId: string,
+    opts?: { targetLeafId?: string | null; split?: "horizontal" | "vertical" },
+  ) => {
+    const tab: TabItem = { id: chatTabId(threadId), kind: "chat", threadId };
+    setLayout((prev) => {
+      const res = openTabInLayout(prev, tab, {
+        targetLeafId: opts?.targetLeafId ?? focusedLeafId,
+        splitDirection: opts?.split,
+      });
+      setFocusedLeafId(res.leafId);
+      return res.root;
     });
   };
 
   const handleOpenPersonal = async () => {
     const existing = threads.find((t) => t.kind === "personal");
     if (existing) {
-      openThreadInStage(existing.id);
+      openThreadTab(existing.id);
       return;
     }
     try {
       const { thread } = await api.openPersonalAgent();
       setThreads((prev) => (prev.some((t) => t.id === thread.id) ? prev : [thread, ...prev]));
-      openThreadInStage(thread.id);
+      openThreadTab(thread.id);
     } catch {
       // ignore transient error
     }
   };
 
-  const handleCreateThread = async (req: CreateThreadRequest) => {
+  const handleOpenNew = (
+    presetRepo?: string,
+    targetLeafId?: string | null,
+    splitDirection?: "horizontal" | "vertical",
+  ) => {
+    if (layout) {
+      setNewModal({ presetRepo, targetLeafId: targetLeafId ?? focusedLeafId, splitDirection });
+    } else {
+      // Empty stage already displays centered NewSessionPanel
+      setNewModal(null);
+    }
+  };
+
+  const handleCreateThread = async (
+    req: CreateThreadRequest,
+    opts: { splitRight: boolean },
+  ) => {
     const { thread } = await api.createThread(req);
     setThreads((prev) => (prev.some((t) => t.id === thread.id) ? prev : [thread, ...prev]));
-    setOpenThreadIds((prev) => (prev.includes(thread.id) ? prev : [...prev, thread.id]));
-    setCollapsedByThread((prev) => ({ ...prev, [thread.id]: false }));
-    setFocusedThreadId(thread.id);
-    setNewPresetRepo(undefined);
-    setActiveView("workspace");
+    const splitDir = newModal?.splitDirection ?? (opts.splitRight ? "horizontal" : undefined);
+    openThreadTab(thread.id, {
+      targetLeafId: newModal?.targetLeafId ?? focusedLeafId,
+      split: splitDir,
+    });
+    setNewModal(null);
   };
 
-  const setSurfaceState = (bindingId: string, state: SurfaceViewState) => {
-    setSurfaceStateByBinding((prev) => ({ ...prev, [bindingId]: state }));
+  // 3-state Surface transitions synchronized cleanly with Orca split tree
+  const expandSurfaceToSplit = (threadId: string, bindingId: string, sourceLeafId?: string | null) => {
+    setSurfaceStateByBinding((prev) => ({ ...prev, [bindingId]: "expanded" }));
+    const tab: TabItem = { id: surfaceTabId(bindingId), kind: "surface", threadId, bindingId };
+    setLayout((prev) => {
+      const chatLoc = findTabLocation(prev, chatTabId(threadId));
+      const res = openTabInLayout(prev, tab, {
+        targetLeafId: sourceLeafId ?? chatLoc?.leafId ?? focusedLeafId,
+        splitDirection: "horizontal",
+      });
+      setFocusedLeafId(res.leafId);
+      return res.root;
+    });
   };
 
-  const handleClickWeb = async (thread: Thread) => {
+  const shrinkSurfaceToPopover = (bindingId: string) => {
+    setSurfaceStateByBinding((prev) => ({ ...prev, [bindingId]: "popover" }));
+    setLayout((prev) => closeTabInLayout(prev, surfaceTabId(bindingId)));
+  };
+
+  const hideSurface = (bindingId: string) => {
+    setSurfaceStateByBinding((prev) => ({ ...prev, [bindingId]: "hidden" }));
+    setLayout((prev) => closeTabInLayout(prev, surfaceTabId(bindingId)));
+  };
+
+  const handleDetachSurface = async (bindingId: string) => {
+    await api.detachSurface(bindingId);
+    setLayout((prev) => closeTabInLayout(prev, surfaceTabId(bindingId)));
+    setSurfaceStateByBinding((prev) => {
+      const copy = { ...prev };
+      delete copy[bindingId];
+      return copy;
+    });
+  };
+
+  const handleClickWeb = async (thread: Thread, leafId: string) => {
     const webSurf = thread.surfaces.find((s) => s.kind === "browser");
     if (webSurf) {
       const cur = surfaceStateByBinding[webSurf.bindingId] ?? "popover";
-      const next: SurfaceViewState =
-        cur === "hidden" ? "popover" : cur === "popover" ? "expanded" : "hidden";
-      setSurfaceState(webSurf.bindingId, next);
+      if (cur === "hidden") {
+        setSurfaceStateByBinding((prev) => ({ ...prev, [webSurf.bindingId]: "popover" }));
+      } else if (cur === "popover") {
+        expandSurfaceToSplit(thread.id, webSurf.bindingId, leafId);
+      } else {
+        hideSurface(webSurf.bindingId);
+      }
       return;
     }
 
@@ -231,7 +320,7 @@ export function App() {
         policy: "approve_actions",
         initialUrl: "https://github.com",
       });
-      setSurfaceState(binding.bindingId, "popover");
+      setSurfaceStateByBinding((prev) => ({ ...prev, [binding.bindingId]: "popover" }));
     } finally {
       setWebAttachingByThread((prev) => ({ ...prev, [thread.id]: false }));
     }
@@ -243,49 +332,48 @@ export function App() {
       appSurfs.length > 0 &&
       appSurfs.every((s) => (surfaceStateByBinding[s.bindingId] ?? "popover") === "hidden")
     ) {
-      // 1-click re-summon the most recent hidden software popover
       const latest = appSurfs[appSurfs.length - 1]!;
-      setSurfaceState(latest.bindingId, "popover");
+      setSurfaceStateByBinding((prev) => ({ ...prev, [latest.bindingId]: "popover" }));
       return;
     }
     setSoftwareModalThreadId(thread.id);
   };
 
-  const handleDetachSurface = async (bindingId: string) => {
-    await api.detachSurface(bindingId);
-    setSurfaceStateByBinding((prev) => {
-      const copy = { ...prev };
-      delete copy[bindingId];
-      return copy;
-    });
+  const handleCloseTab = (tab: TabItem) => {
+    if (tab.kind === "surface") {
+      // Closing an expanded Web/Software split tab hides it cleanly (state 3), preserving live connection
+      hideSurface(tab.bindingId);
+      return;
+    }
+    setLayout((prev) => closeTabInLayout(prev, tab.id));
   };
 
+  const threadsById = useMemo(() => new Map(threads.map((t) => [t.id, t])), [threads]);
   const personalThread = useMemo(
     () => threads.find((t) => t.kind === "personal") ?? null,
     [threads],
   );
-
-  const threadsById = useMemo(() => new Map(threads.map((t) => [t.id, t])), [threads]);
-
   const pendingApprovals = useMemo(
     () => approvals.filter((a) => a.status === "pending"),
     [approvals],
   );
-
   const reviewThreads = useMemo(
     () => threads.filter((t) => t.attentionBucket === "ready_for_review"),
     [threads],
   );
-
   const inboxCount = pendingApprovals.length + reviewThreads.length;
 
-  const openThreads = useMemo(
-    () =>
-      openThreadIds
-        .map((id) => threadsById.get(id))
-        .filter((t): t is Thread => Boolean(t)),
-    [openThreadIds, threadsById],
-  );
+  // Determine active focused thread from focused leaf (or first leaf)
+  const focusedThread = useMemo(() => {
+    const leaf =
+      (focusedLeafId ? findLeaf(layout, focusedLeafId) : null) ?? getAllLeaves(layout)[0] ?? null;
+    if (!leaf) return null;
+    const tab = leaf.tabs.find((t) => t.id === leaf.activeTabId) ?? leaf.tabs[0];
+    return tab ? threadsById.get(tab.threadId) ?? null : null;
+  }, [layout, focusedLeafId, threadsById]);
+
+  const topLeftLeafId = useMemo(() => findTopLeftLeafId(layout), [layout]);
+  const topRightLeafId = useMemo(() => findTopRightLeafId(layout), [layout]);
 
   const softwareModalThread = softwareModalThreadId
     ? threadsById.get(softwareModalThreadId) ?? null
@@ -293,166 +381,232 @@ export function App() {
 
   return (
     <div className="disbot-shell">
-      <Sidebar
-        threads={threads}
-        personalThread={personalThread}
-        inboxCount={inboxCount}
-        activeView={activeView}
-        openThreadIds={openThreadIds}
-        focusedThreadId={focusedThreadId}
-        onOpenPersonal={handleOpenPersonal}
-        onOpenInbox={() => setActiveView("inbox")}
-        onOpenNew={(presetRepo) => {
-          setNewPresetRepo(presetRepo);
-          setActiveView("new");
-        }}
-        onOpenThread={openThreadInStage}
-      />
+      {!sidebarCollapsed && (
+        <Sidebar
+          threads={threads}
+          personalThread={personalThread}
+          inboxCount={inboxCount}
+          inboxDrawerOpen={rightDrawerOpen && rightDrawerTab === "inbox"}
+          activeThreadId={focusedThread?.id ?? null}
+          hasOpenPanes={Boolean(layout)}
+          onToggleCollapse={() => setSidebarCollapsed(true)}
+          onOpenPersonal={handleOpenPersonal}
+          onToggleInbox={() => {
+            if (rightDrawerOpen && rightDrawerTab === "inbox") {
+              setRightDrawerOpen(false);
+            } else {
+              setRightDrawerTab("inbox");
+              setRightDrawerOpen(true);
+            }
+          }}
+          onOpenNew={(presetRepo) => handleOpenNew(presetRepo)}
+          onOpenThread={(id, opts) => openThreadTab(id, { split: opts?.split })}
+        />
+      )}
 
-      <main className="workspace-stage">
-        {activeView === "inbox" ? (
-          <InboxView
-            approvals={pendingApprovals}
-            reviewThreads={reviewThreads}
+      <main className="workspace-main">
+        {!layout ? (
+          <>
+            {(sidebarCollapsed || !rightDrawerOpen) && (
+              <header className="workspace-empty-topbar">
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  {sidebarCollapsed && (
+                    <button
+                      type="button"
+                      className="icon-toggle"
+                      onClick={() => setSidebarCollapsed(false)}
+                      title="展开左侧边栏"
+                    >
+                      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                        <rect x="1.75" y="2.5" width="12.5" height="11" rx="2.5" stroke="currentColor" strokeWidth="1.35" />
+                        <path d="M5.75 2.75V13.25" stroke="currentColor" strokeWidth="1.35" />
+                      </svg>
+                    </button>
+                  )}
+                  <span style={{ fontSize: 13.5, fontWeight: 500, color: "var(--text-2)" }}>
+                    工作区
+                  </span>
+                </div>
+
+                {!rightDrawerOpen && (
+                  <button
+                    type="button"
+                    className="icon-toggle"
+                    style={{ position: "relative" }}
+                    onClick={() => setRightDrawerOpen(true)}
+                    title="展开右侧 Inbox / Diff 面板"
+                  >
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                      <rect x="1.75" y="2.5" width="12.5" height="11" rx="2.5" stroke="currentColor" strokeWidth="1.35" />
+                      <path d="M10.25 2.75V13.25" stroke="currentColor" strokeWidth="1.35" />
+                    </svg>
+                    {inboxCount > 0 && (
+                      <span
+                        style={{
+                          position: "absolute",
+                          top: 4,
+                          right: 4,
+                          width: 7,
+                          height: 7,
+                          borderRadius: "50%",
+                          background: "var(--heat)",
+                        }}
+                      />
+                    )}
+                  </button>
+                )}
+              </header>
+            )}
+
+            <NewSessionPanel
+              providers={providers}
+              defaultCwd={defaultCwd}
+              onCreate={handleCreateThread}
+            />
+          </>
+        ) : (
+          <SplitPaneWorkspace
+            node={layout}
+            focusedLeafId={focusedLeafId}
+            topLeftLeafId={topLeftLeafId}
+            topRightLeafId={topRightLeafId}
+            sidebarCollapsed={sidebarCollapsed}
+            rightDrawerOpen={rightDrawerOpen}
+            inboxCount={inboxCount}
             threadsById={threadsById}
+            eventsByThread={eventsByThread}
+            approvals={approvals}
+            diffByThread={diffByThread}
+            providers={providers}
+            framesByBinding={framesByBinding}
+            terminalByBinding={terminalByBinding}
+            surfaceStateByBinding={surfaceStateByBinding}
+            webAttachingByThread={webAttachingByThread}
+            onFocusLeaf={setFocusedLeafId}
+            onSelectTab={(leafId, tabId) => {
+              setFocusedLeafId(leafId);
+              setLayout((prev) => setActiveTab(prev, leafId, tabId));
+            }}
+            onCloseTab={handleCloseTab}
+            onToggleLeafCollapse={(leafId) =>
+              setLayout((prev) => toggleLeafCollapse(prev, leafId))
+            }
+            onResizeSplit={(splitId, ratio) =>
+              setLayout((prev) => updateSplitRatio(prev, splitId, ratio))
+            }
+            onDropTab={(tabId: string, targetLeafId: string, zone: DropZone) => {
+              setLayout((prev) => {
+                const res = moveTabToDropZone(prev, tabId, targetLeafId, zone);
+                if (res.leafId) setFocusedLeafId(res.leafId);
+                return res.root;
+              });
+            }}
+            onOpenNewInLeaf={(leafId, splitDirection) =>
+              handleOpenNew(undefined, leafId, splitDirection)
+            }
+            onToggleSidebar={() => setSidebarCollapsed((v) => !v)}
+            onToggleRightDrawer={() => setRightDrawerOpen((v) => !v)}
+            onOpenDiffInDrawer={(threadId) => {
+              setRightDrawerTab("diff");
+              setRightDrawerOpen(true);
+              api
+                .getDiff(threadId)
+                .then((res) => setDiffByThread((prev) => ({ ...prev, [threadId]: res.diff })))
+                .catch(() => {});
+            }}
+            onClickWeb={(t, leafId) => void handleClickWeb(t, leafId)}
+            onClickSoftware={(t) => handleClickSoftware(t)}
+            onExpandSurface={expandSurfaceToSplit}
+            onShrinkSurfaceToPopover={shrinkSurfaceToPopover}
+            onHideSurface={hideSurface}
+            onDetachSurface={handleDetachSurface}
+            onSendMessage={async (tid, prompt, opts) => {
+              await api.sendMessage(tid, prompt, opts);
+            }}
+            onInterrupt={async (tid) => {
+              await api.interrupt(tid);
+            }}
             onResolveApproval={async (id: string, decision: ApprovalDecision) => {
               await api.resolveApproval(id, decision);
             }}
-            onOpenThread={(tid) => openThreadInStage(tid)}
+            onRefreshDiff={async (tid) => {
+              const res = await api.getDiff(tid);
+              setDiffByThread((prev) => ({ ...prev, [tid]: res.diff }));
+            }}
+            onSendReview={async (tid, comments: InlineReviewComment[], note?: string) => {
+              await api.sendReview(tid, comments, note);
+            }}
+            onCommit={async (tid, message) => {
+              const res = await api.commit(tid, message);
+              setDiffByThread((prev) => ({ ...prev, [tid]: res.diff }));
+            }}
+            onMergeWorktree={async (tid, commitMessage) => {
+              await api.mergeWorktree(tid, commitMessage, true);
+              setLayout((prev) => closeTabInLayout(prev, diffTabId(tid)));
+            }}
+            onSubscribeSurface={subscribeSurface}
+            onUnsubscribeSurface={unsubscribeSurface}
+            onSurfacePointer={sendPointer}
+            onSurfaceKey={sendKey}
+            onSurfaceTerminalInput={sendTerminalInput}
+            onSurfaceAction={sendSurfaceAction}
           />
-        ) : activeView === "new" || openThreads.length === 0 ? (
-          <NewSessionPanel
-            providers={providers}
-            defaultCwd={defaultCwd}
-            presetRepo={newPresetRepo}
-            onCreate={handleCreateThread}
-          />
-        ) : (
-          openThreads.map((t) => {
-            const expandedSurfaces = t.surfaces.filter(
-              (s) => (surfaceStateByBinding[s.bindingId] ?? "popover") === "expanded",
-            );
-            const showDiffBar = expandedDiffThreadId === t.id;
-
-            return (
-              <Fragment key={t.id}>
-                <AgentChatPane
-                  thread={t}
-                  collapsed={Boolean(collapsedByThread[t.id])}
-                  events={eventsByThread[t.id] ?? []}
-                  approvals={pendingApprovals.filter((a) => a.threadId === t.id)}
-                  diff={diffByThread[t.id] ?? null}
-                  isDiffExpanded={showDiffBar}
-                  providers={providers}
-                  framesByBinding={framesByBinding}
-                  terminalByBinding={terminalByBinding}
-                  surfaceStateByBinding={surfaceStateByBinding}
-                  webAttaching={Boolean(webAttachingByThread[t.id])}
-                  onFocus={() => setFocusedThreadId(t.id)}
-                  onToggleCollapse={() =>
-                    setCollapsedByThread((prev) => ({ ...prev, [t.id]: !prev[t.id] }))
-                  }
-                  onCloseColumn={() => {
-                    setOpenThreadIds((prev) => {
-                      const next = prev.filter((id) => id !== t.id);
-                      if (next.length === 0) setActiveView("new");
-                      return next;
-                    });
-                    if (expandedDiffThreadId === t.id) setExpandedDiffThreadId(null);
-                  }}
-                  onSendMessage={async (prompt, opts) => {
-                    await api.sendMessage(t.id, prompt, opts);
-                  }}
-                  onInterrupt={async () => {
-                    await api.interrupt(t.id);
-                  }}
-                  onResolveApproval={async (id: string, decision: ApprovalDecision) => {
-                    await api.resolveApproval(id, decision);
-                  }}
-                  onClickWeb={() => void handleClickWeb(t)}
-                  onClickSoftware={() => handleClickSoftware(t)}
-                  onToggleDiff={() => {
-                    setExpandedDiffThreadId((cur) => (cur === t.id ? null : t.id));
-                    api
-                      .getDiff(t.id)
-                      .then((res) => setDiffByThread((prev) => ({ ...prev, [t.id]: res.diff })))
-                      .catch(() => {});
-                  }}
-                  onSetSurfaceState={setSurfaceState}
-                  onSubscribeSurface={subscribeSurface}
-                  onUnsubscribeSurface={unsubscribeSurface}
-                  onSurfacePointer={sendPointer}
-                  onSurfaceKey={sendKey}
-                  onSurfaceTerminalInput={sendTerminalInput}
-                  onSurfaceAction={sendSurfaceAction}
-                />
-
-                {/* State 1: Expanded Web 栏 / 软件栏 columns beside their owning AI chat */}
-                {expandedSurfaces.map((s) => (
-                  <ExpandedSurfaceColumn
-                    key={s.bindingId}
-                    binding={s}
-                    threadTitle={t.title}
-                    frame={framesByBinding[s.bindingId] ?? null}
-                    terminalText={terminalByBinding[s.bindingId] ?? ""}
-                    onShrinkToPopover={() => setSurfaceState(s.bindingId, "popover")}
-                    onHide={() => setSurfaceState(s.bindingId, "hidden")}
-                    onDetach={handleDetachSurface}
-                    onSubscribe={subscribeSurface}
-                    onUnsubscribe={unsubscribeSurface}
-                    onPointer={sendPointer}
-                    onKey={sendKey}
-                    onTerminalInput={sendTerminalInput}
-                    onAction={sendSurfaceAction}
-                  />
-                ))}
-
-                {/* Conditional Expanded Diff column */}
-                {showDiffBar && (
-                  <section className="expanded-bar-column">
-                    <header className="glass-nav scrolled">
-                      <div className="chat-title-group">
-                        <span className="status-dot dot-accent" />
-                        <span className="chat-title">Diff</span>
-                        <span className="chat-subtitle">{t.title}</span>
-                      </div>
-                      <div className="chat-actions">
-                        <button
-                          type="button"
-                          className="btn btn-ghost btn-sm"
-                          onClick={() => setExpandedDiffThreadId(null)}
-                        >
-                          收起
-                        </button>
-                      </div>
-                    </header>
-                    <DiffReviewPane
-                      thread={t}
-                      diff={diffByThread[t.id] ?? null}
-                      onRefresh={async () => {
-                        const res = await api.getDiff(t.id);
-                        setDiffByThread((prev) => ({ ...prev, [t.id]: res.diff }));
-                      }}
-                      onSendReview={async (comments: InlineReviewComment[], generalNote?: string) => {
-                        await api.sendReview(t.id, comments, generalNote);
-                        setExpandedDiffThreadId(null);
-                      }}
-                      onCommit={async (message) => {
-                        const res = await api.commit(t.id, message);
-                        setDiffByThread((prev) => ({ ...prev, [t.id]: res.diff }));
-                      }}
-                      onMergeWorktree={async (commitMessage) => {
-                        await api.mergeWorktree(t.id, commitMessage, true);
-                        setExpandedDiffThreadId(null);
-                      }}
-                    />
-                  </section>
-                )}
-              </Fragment>
-            );
-          })
         )}
       </main>
+
+      {rightDrawerOpen && (
+        <RightDrawer
+          activeTab={rightDrawerTab}
+          onChangeTab={setRightDrawerTab}
+          onClose={() => setRightDrawerOpen(false)}
+          approvals={pendingApprovals}
+          reviewThreads={reviewThreads}
+          threadsById={threadsById}
+          focusedThread={focusedThread}
+          focusedDiff={focusedThread ? diffByThread[focusedThread.id] ?? null : null}
+          onResolveApproval={async (id: string, decision: ApprovalDecision) => {
+            await api.resolveApproval(id, decision);
+          }}
+          onOpenThread={(tid) => openThreadTab(tid)}
+          onPopDiffToPane={(tid) => {
+            const tab: TabItem = { id: diffTabId(tid), kind: "diff", threadId: tid };
+            setLayout((prev) => {
+              const res = openTabInLayout(prev, tab, {
+                targetLeafId: focusedLeafId,
+                splitDirection: "horizontal",
+              });
+              setFocusedLeafId(res.leafId);
+              return res.root;
+            });
+            setRightDrawerOpen(false);
+          }}
+          onRefreshDiff={async (tid) => {
+            const res = await api.getDiff(tid);
+            setDiffByThread((prev) => ({ ...prev, [tid]: res.diff }));
+          }}
+          onSendReview={async (tid, comments, note) => {
+            await api.sendReview(tid, comments, note);
+          }}
+          onCommit={async (tid, message) => {
+            const res = await api.commit(tid, message);
+            setDiffByThread((prev) => ({ ...prev, [tid]: res.diff }));
+          }}
+          onMergeWorktree={async (tid, commitMessage) => {
+            await api.mergeWorktree(tid, commitMessage, true);
+          }}
+        />
+      )}
+
+      {newModal && (
+        <NewSessionModal
+          providers={providers}
+          defaultCwd={defaultCwd}
+          presetRepo={newModal.presetRepo}
+          defaultSplitDirection={newModal.splitDirection}
+          onCreate={handleCreateThread}
+          onClose={() => setNewModal(null)}
+        />
+      )}
 
       {softwareModalThread && (
         <SoftwareAttachModal
@@ -461,9 +615,19 @@ export function App() {
           adapters={surfaceAdapters}
           existingBindings={softwareModalThread.surfaces.filter((s) => s.kind !== "browser")}
           surfaceStateByBinding={surfaceStateByBinding}
-          onChangeState={setSurfaceState}
+          onChangeState={(bindingId, state) => {
+            if (state === "expanded") {
+              expandSurfaceToSplit(softwareModalThread.id, bindingId);
+            } else if (state === "popover") {
+              shrinkSurfaceToPopover(bindingId);
+            } else {
+              hideSurface(bindingId);
+            }
+          }}
           onDetach={handleDetachSurface}
-          onAttached={(binding) => setSurfaceState(binding.bindingId, "popover")}
+          onAttached={(binding) =>
+            setSurfaceStateByBinding((prev) => ({ ...prev, [binding.bindingId]: "popover" }))
+          }
           onClose={() => setSoftwareModalThreadId(null)}
         />
       )}

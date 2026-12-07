@@ -11,7 +11,6 @@ import type {
   SurfaceKeyEvent,
   SurfacePointerEvent,
   Thread,
-  WorkspaceDiff,
 } from "@pilot/contracts";
 import { GlassSurfacePopover, type SurfaceViewState } from "./SurfaceViewport.js";
 
@@ -93,38 +92,28 @@ function foldEvents(events: StoredEvent[]): TimelineBlock[] {
   return blocks;
 }
 
-function statusDotClass(t: Thread): string {
-  if (t.attentionBucket === "needs_attention") return "dot-heat";
-  if (t.attentionBucket === "running") return "dot-live";
-  if (t.attentionBucket === "ready_for_review") return "dot-accent";
-  return "dot-idle";
+function firstLine(text?: string): string {
+  if (!text) return "";
+  const line = text.trim().split("\n")[0] ?? "";
+  return line.length > 72 ? `${line.slice(0, 72)}…` : line;
 }
 
 interface AgentChatPaneProps {
   thread: Thread;
-  collapsed: boolean;
   events: StoredEvent[];
   approvals: ApprovalRequest[];
-  diff: WorkspaceDiff | null;
-  isDiffExpanded: boolean;
   providers: ProviderStatus[];
   framesByBinding: Record<string, SurfaceFrame>;
   terminalByBinding: Record<string, string>;
   surfaceStateByBinding: Record<string, SurfaceViewState>;
-  webAttaching: boolean;
-  onFocus: () => void;
-  onToggleCollapse: () => void;
-  onCloseColumn: () => void;
   onSendMessage: (
     prompt: string,
     opts?: { model?: string; effort?: EffortLevel },
   ) => Promise<void>;
   onInterrupt: () => Promise<void>;
   onResolveApproval: (id: string, decision: ApprovalDecision) => Promise<void>;
-  onClickWeb: () => void;
-  onClickSoftware: () => void;
-  onToggleDiff: () => void;
-  onSetSurfaceState: (bindingId: string, state: SurfaceViewState) => void;
+  onExpandSurface: (bindingId: string) => void;
+  onHideSurface: (bindingId: string) => void;
   onSubscribeSurface: (bindingId: string) => void;
   onUnsubscribeSurface: (bindingId: string) => void;
   onSurfacePointer: (bindingId: string, event: SurfacePointerEvent) => void;
@@ -134,34 +123,25 @@ interface AgentChatPaneProps {
 }
 
 /**
- * Component 3: Minimal Apple Liquid Glass AI Chat Column.
- * - Collapses into a 52px vertical rail on `−`.
- * - Sticky frosted `.glass-nav` header with ONLY Web, 软件, conditional Diff, `−`, `×`.
- * - Floating `.glass-popover-stack` renders State-2 Web/Software popovers inside this chat.
- * - Floating solid-white composer with ONLY 模型, Effort, and 发送.
+ * Component 3: Orca-inspired AI Chat Body inside a unified tab-group pane.
+ * - No duplicated header (tab bar owns title, Web, 软件, Diff, split, collapse).
+ * - Calm hairline thinking disclosure & 1-line collapsible tool rows.
+ * - Floating Apple Liquid Glass popovers for State-2 Web/Software surfaces.
+ * - Clean solid-white composer with Model, Effort, and circular Apple ↑ send button.
  */
 export function AgentChatPane({
   thread,
-  collapsed,
   events,
   approvals,
-  diff,
-  isDiffExpanded,
   providers,
   framesByBinding,
   terminalByBinding,
   surfaceStateByBinding,
-  webAttaching,
-  onFocus,
-  onToggleCollapse,
-  onCloseColumn,
   onSendMessage,
   onInterrupt,
   onResolveApproval,
-  onClickWeb,
-  onClickSoftware,
-  onToggleDiff,
-  onSetSurfaceState,
+  onExpandSurface,
+  onHideSurface,
   onSubscribeSurface,
   onUnsubscribeSurface,
   onSurfacePointer,
@@ -174,7 +154,6 @@ export function AgentChatPane({
   const [turnModel, setTurnModel] = useState<string>("default");
   const [customModel, setCustomModel] = useState("");
   const [turnEffort, setTurnEffort] = useState<EffortLevel>("high");
-  const [scrolled, setScrolled] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const providerInfo = providers.find((p) => p.id === thread.provider);
@@ -188,25 +167,8 @@ export function AgentChatPane({
   }, [thread.id, thread.provider, thread.model, providerInfo]);
 
   useEffect(() => {
-    if (!collapsed) bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [blocks.length, approvals.length, collapsed]);
-
-  const dotCls = statusDotClass(thread);
-
-  // Collapsed state: 52px vertical Apple rail
-  if (collapsed) {
-    return (
-      <div
-        className="chat-rail"
-        onClick={onToggleCollapse}
-        title={`点击展开：${thread.title}`}
-      >
-        <span className={`status-dot ${dotCls}`} />
-        <span className="chat-rail-title">{thread.title}</span>
-        {approvals.length > 0 && <span className="count-badge">{approvals.length}</span>}
-      </div>
-    );
-  }
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [blocks.length, approvals.length]);
 
   const threadModels = providerInfo?.models ?? [];
   const selectedModelObj = threadModels.find((m) => m.id === turnModel);
@@ -214,24 +176,9 @@ export function AgentChatPane({
     (e) => e !== "none",
   );
 
-  const browserSurfaces = thread.surfaces.filter((s) => s.kind === "browser");
-  const appSurfaces = thread.surfaces.filter((s) => s.kind !== "browser");
-
-  const webVisible = browserSurfaces.some(
-    (s) => (surfaceStateByBinding[s.bindingId] ?? "popover") !== "hidden",
-  );
-  const appVisible = appSurfaces.some(
-    (s) => (surfaceStateByBinding[s.bindingId] ?? "popover") !== "hidden",
-  );
   const popoverSurfaces = thread.surfaces.filter(
     (s) => (surfaceStateByBinding[s.bindingId] ?? "popover") === "popover",
   );
-
-  const hasDiff = Boolean(diff && diff.files.length > 0);
-  const subtitle =
-    thread.kind === "personal"
-      ? HARNESS_LABEL[thread.provider]
-      : `${HARNESS_LABEL[thread.provider]}${thread.branch ? ` · ${thread.branch}` : ""}`;
 
   const submitPrompt = async () => {
     const text = prompt.trim();
@@ -247,80 +194,14 @@ export function AgentChatPane({
   };
 
   return (
-    <section className="chat-column" onMouseDown={onFocus}>
-      <header className={`glass-nav ${scrolled ? "scrolled" : ""}`}>
-        <div className="chat-title-group">
-          <span className={`status-dot ${dotCls}`} />
-          <span className="chat-title" title={thread.title}>
-            {thread.title}
-          </span>
-          <span className="chat-subtitle">{subtitle}</span>
-        </div>
-
-        <div className="chat-actions">
-          <button
-            type="button"
-            className={`surface-trigger ${webVisible ? "active" : ""}`}
-            onClick={onClickWeb}
-            disabled={webAttaching}
-            title="打开或切换 Web 栏（弹窗 ↔ 展开 ↔ 隐藏）"
-          >
-            {browserSurfaces.length > 0 && <span className="status-dot dot-live" />}
-            {webAttaching ? "连接中..." : "Web"}
-          </button>
-
-          <button
-            type="button"
-            className={`surface-trigger ${appVisible ? "active" : ""}`}
-            onClick={onClickSoftware}
-            title="打开或管理桌面软件 / 终端 / 远程桌面 / 手机"
-          >
-            {appSurfaces.length > 0 && <span className="status-dot dot-live" />}
-            软件{appSurfaces.length > 1 ? ` · ${appSurfaces.length}` : ""}
-          </button>
-
-          {hasDiff && (
-            <button
-              type="button"
-              className={`surface-trigger ${isDiffExpanded ? "active" : ""}`}
-              onClick={onToggleDiff}
-              title="查看当前 Worktree 代码改动"
-            >
-              Diff · {diff!.files.length}
-            </button>
-          )}
-
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            style={{ padding: "0 9px", fontSize: 16 }}
-            onClick={onToggleCollapse}
-            title="缩起聊天框"
-          >
-            −
-          </button>
-
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            style={{ padding: "0 9px", fontSize: 16 }}
-            onClick={onCloseColumn}
-            title="从当前视图关闭（会话保留在侧边栏）"
-          >
-            ×
-          </button>
-        </div>
-      </header>
-
+    <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, position: "relative" }}>
       {approvals.length > 0 && (
         <div className="chat-approval-wrap">
           {approvals.map((ap) => (
             <div key={ap.id} className="approval-sheet">
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <span className="status-dot dot-heat" />
-                  <strong style={{ fontSize: 14.5 }}>{ap.title}</strong>
-                </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <span className="status-dot dot-heat" />
+                <strong style={{ fontSize: 14.5 }}>{ap.title}</strong>
               </div>
               <pre>{ap.detail}</pre>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -363,18 +244,15 @@ export function AgentChatPane({
         </div>
       )}
 
-      <div
-        className="chat-scroll"
-        onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 8)}
-      >
+      <div className="chat-scroll">
         <div className="chat-stream">
           {blocks.length === 0 && (
             <div className="chat-empty">
               <h2 className="chat-empty-title">{thread.title}</h2>
               <p className="chat-empty-sub">
                 {thread.kind === "personal"
-                  ? "你的常驻个人 Agent，可随时点击右上角 Web 或软件协同处理日常任务。"
-                  : thread.cwd}
+                  ? `常驻个人 Agent · ${HARNESS_LABEL[thread.provider]}，可随时通过顶栏 Web / 软件协同。`
+                  : `${HARNESS_LABEL[thread.provider]}${thread.branch ? ` · ${thread.branch}` : ""} · ${thread.cwd}`}
               </p>
             </div>
           )}
@@ -396,23 +274,48 @@ export function AgentChatPane({
             }
             if (b.kind === "thinking") {
               return (
-                <details key={b.key} className="thinking-disclosure">
-                  <summary>思考过程</summary>
-                  <div style={{ whiteSpace: "pre-wrap", marginTop: 8 }}>{b.text}</div>
+                <details key={b.key} className="thinking-line">
+                  <summary>思考过程 ▸</summary>
+                  <div
+                    style={{
+                      whiteSpace: "pre-wrap",
+                      marginTop: 8,
+                      color: "var(--text-2)",
+                      fontSize: 13.5,
+                      lineHeight: 1.7,
+                    }}
+                  >
+                    {b.text}
+                  </div>
                 </details>
               );
             }
             if (b.kind === "tool") {
               return (
-                <div key={b.key} className="tool-panel">
-                  <div className="tool-panel-head">
-                    <span>{b.name}</span>
+                <details key={b.key} className="tool-line">
+                  <summary>
+                    <span className="tool-line-left">
+                      <span
+                        className={`status-dot ${
+                          b.status === "ok"
+                            ? "dot-live"
+                            : b.status === "failed"
+                              ? "dot-heat"
+                              : "dot-accent"
+                        }`}
+                      />
+                      <strong>{b.name}</strong>
+                      {b.inputSummary && (
+                        <span className="tool-line-preview">{firstLine(b.inputSummary)}</span>
+                      )}
+                    </span>
                     <span
                       style={{
                         fontSize: 12,
+                        flexShrink: 0,
                         color:
                           b.status === "ok"
-                            ? "var(--live)"
+                            ? "var(--text-3)"
                             : b.status === "failed"
                               ? "var(--danger)"
                               : "var(--accent)",
@@ -420,10 +323,10 @@ export function AgentChatPane({
                     >
                       {b.status === "running" ? "运行中" : b.status === "ok" ? "完成" : "失败"}
                     </span>
-                  </div>
+                  </summary>
                   {b.inputSummary && <pre className="tool-panel-body">{b.inputSummary}</pre>}
                   {b.outputSummary && <pre className="tool-panel-body">{b.outputSummary}</pre>}
-                </div>
+                </details>
               );
             }
             return (
@@ -447,7 +350,7 @@ export function AgentChatPane({
         </div>
       </div>
 
-      {/* State 2: Floating Apple Liquid Glass Popovers inside this owning AI chat column */}
+      {/* State 2: Floating Apple Liquid Glass Popovers inside this AI chat pane */}
       {popoverSurfaces.length > 0 && (
         <div className="glass-popover-stack">
           {popoverSurfaces.map((s) => (
@@ -456,8 +359,8 @@ export function AgentChatPane({
               binding={s}
               frame={framesByBinding[s.bindingId] ?? null}
               terminalText={terminalByBinding[s.bindingId] ?? ""}
-              onExpand={() => onSetSurfaceState(s.bindingId, "expanded")}
-              onHide={() => onSetSurfaceState(s.bindingId, "hidden")}
+              onExpand={() => onExpandSurface(s.bindingId)}
+              onHide={() => onHideSurface(s.bindingId)}
               onSubscribe={onSubscribeSurface}
               onUnsubscribe={onUnsubscribeSurface}
               onPointer={onSurfacePointer}
@@ -469,7 +372,7 @@ export function AgentChatPane({
         </div>
       )}
 
-      {/* Floating solid-white Apple composer: strictly Model + Effort + Send */}
+      {/* Orca-clean floating solid-white composer: Model · Effort · Circular ↑ Send */}
       <div className="composer-wrap">
         <div className="composer-panel">
           <textarea
@@ -530,22 +433,28 @@ export function AgentChatPane({
 
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
               {thread.status === "running" && (
-                <button type="button" className="btn btn-sm" onClick={onInterrupt}>
-                  停止
+                <button
+                  type="button"
+                  className="composer-stop-circle"
+                  onClick={onInterrupt}
+                  title="停止生成"
+                >
+                  ■
                 </button>
               )}
               <button
                 type="button"
-                className="btn btn-primary btn-sm"
+                className="composer-send-circle"
                 disabled={!prompt.trim() || sending}
                 onClick={submitPrompt}
+                title="发送 (⌘↵)"
               >
-                发送
+                ↑
               </button>
             </div>
           </div>
         </div>
       </div>
-    </section>
+    </div>
   );
 }
