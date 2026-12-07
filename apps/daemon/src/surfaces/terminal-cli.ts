@@ -112,15 +112,32 @@ export class CliSurfaceAdapter implements SurfaceAdapter {
     const sshHost = isSsh ? binding.targetId.slice(4) : null;
     const shell = process.env.SHELL || "/bin/zsh";
 
-    // Use `script -q /dev/null` on macOS for a clean PTY without native node-pty build issues
-    const cmd = "script";
-    const args = isSsh
-      ? ["-q", "/dev/null", "ssh", "-tt", sshHost!]
-      : ["-q", "/dev/null", shell, "-l"];
+    const pythonPath = await whichBinary("python3");
+    const targetCmd = isSsh ? ["ssh", "-tt", sshHost!] : [shell, "-i"];
+
+    // Allocate a genuine POSIX PTY via python3 stdlib pty (avoids macOS `script` tcgetattr noise on pipes)
+    const ptyBridge =
+      "import os,pty,select,sys; pid,fd=pty.fork();\n" +
+      "if pid==0: os.execvp(sys.argv[1], sys.argv[1:])\n" +
+      "while True:\n" +
+      " r,_,_=select.select([fd,0],[],[])\n" +
+      " if fd in r:\n" +
+      "  try:\n" +
+      "   d=os.read(fd,4096)\n" +
+      "   if not d: break\n" +
+      "   os.write(1,d)\n" +
+      "  except OSError: break\n" +
+      " if 0 in r:\n" +
+      "  d=os.read(0,4096)\n" +
+      "  if not d: break\n" +
+      "  os.write(fd,d)\n";
+
+    const cmd = pythonPath ?? targetCmd[0]!;
+    const args = pythonPath ? ["-u", "-c", ptyBridge, ...targetCmd] : targetCmd.slice(1);
 
     const child: ChildProcessWithoutNullStreams = spawn(cmd, args, {
       cwd: isSsh ? os.homedir() : (context?.cwd || process.cwd()),
-      env: { ...process.env, TERM: "xterm-256color" },
+      env: { ...process.env, TERM: "dumb", PROMPT_EOL_MARK: "" },
       stdio: ["pipe", "pipe", "pipe"],
     });
 

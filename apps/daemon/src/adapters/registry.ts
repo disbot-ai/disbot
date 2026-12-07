@@ -6,6 +6,8 @@ import { CodexAdapter } from "./codex.js";
 
 export class AdapterRegistry {
   private adapters = new Map<ProviderId, AgentAdapter>();
+  private cache: { expiresAt: number; data: ProviderStatus[] } | null = null;
+  private inflight: Promise<ProviderStatus[]> | null = null;
 
   constructor() {
     this.register(new ClaudeCodeAdapter());
@@ -16,6 +18,7 @@ export class AdapterRegistry {
 
   register(adapter: AgentAdapter): void {
     this.adapters.set(adapter.id, adapter);
+    this.cache = null;
   }
 
   get(id: ProviderId): AgentAdapter {
@@ -24,7 +27,24 @@ export class AdapterRegistry {
     return adapter;
   }
 
-  async detectAll(): Promise<ProviderStatus[]> {
-    return Promise.all([...this.adapters.values()].map((a) => a.detect()));
+  async detectAll(force = false): Promise<ProviderStatus[]> {
+    const now = Date.now();
+    if (!force && this.cache && now < this.cache.expiresAt) {
+      return this.cache.data;
+    }
+    if (!force && this.inflight) {
+      return this.inflight;
+    }
+    this.inflight = Promise.all([...this.adapters.values()].map((a) => a.detect()))
+      .then((data) => {
+        this.cache = { data, expiresAt: Date.now() + 30_000 };
+        this.inflight = null;
+        return data;
+      })
+      .catch((err) => {
+        this.inflight = null;
+        throw err;
+      });
+    return this.inflight;
   }
 }

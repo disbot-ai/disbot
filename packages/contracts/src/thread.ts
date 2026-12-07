@@ -25,8 +25,11 @@ export interface WorktreeInfo {
   isIsolated: boolean;
 }
 
+export type ThreadKind = "project" | "personal";
+
 export interface Thread {
   id: string;
+  kind: ThreadKind;
   title: string;
   taskGroup: string | null;
   provider: ProviderId;
@@ -102,6 +105,7 @@ export interface InlineReviewComment {
 }
 
 export interface CreateThreadRequest {
+  kind?: ThreadKind;
   title?: string;
   taskGroup?: string;
   provider: ProviderId;

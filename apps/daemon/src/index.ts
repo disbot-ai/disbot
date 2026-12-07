@@ -66,6 +66,8 @@ export async function startPilotDaemon(opts: DaemonOptions = {}) {
 
   const db = new PilotDb(dbPath);
   const adapters = new AdapterRegistry();
+  // Warm up provider/model detection cache immediately on boot so /api/bootstrap responds in <10ms
+  void adapters.detectAll().catch(() => {});
 
   const clients = new Set<WebSocket>();
   const surfaceSubscribers = new Map<string, Set<WebSocket>>();
@@ -162,6 +164,25 @@ export async function startPilotDaemon(opts: DaemonOptions = {}) {
             threads: db.listThreads(),
             pendingApprovals: db.listPendingApprovals(),
           });
+        }
+
+        if (req.method === "POST" && url.pathname === "/api/personal-agent") {
+          const body = await readJsonBody<{ provider?: "claude" | "codex" | "antigravity" | "deepseek" }>(req);
+          const existing = db.getThread("thr_personal");
+          if (existing) return sendJson(res, 200, { thread: existing });
+          const detected = await adapters.detectAll();
+          const chosen =
+            body.provider ??
+            detected.find((p) => p.installed)?.id ??
+            "claude";
+          const thread = await orchestrator.createThread({
+            kind: "personal",
+            title: "个人 Agent",
+            provider: chosen,
+            repoRoot: os.homedir(),
+            createWorktree: false,
+          });
+          return sendJson(res, 201, { thread });
         }
 
         if (req.method === "GET" && url.pathname === "/api/threads") {
@@ -354,9 +375,9 @@ export async function startPilotDaemon(opts: DaemonOptions = {}) {
     }
 
     sendJson(res, 200, {
-      name: "Pilot Daemon",
+      name: "Disbot Daemon",
       status: "running",
-      hint: "Run `pnpm dev` to launch the Web UI at http://127.0.0.1:5173",
+      hint: "Run `pnpm dev` to launch Disbot UI at http://127.0.0.1:5173",
     });
   });
 
@@ -431,7 +452,7 @@ export async function startPilotDaemon(opts: DaemonOptions = {}) {
   });
 
   await new Promise<void>((resolve) => server.listen(port, host, resolve));
-  console.log(`[pilot] daemon listening at http://${host}:${port} (zero telemetry)`);
+  console.log(`[disbot] daemon listening at http://${host}:${port} (zero telemetry)`);
 
   const shutdown = async () => {
     await orchestrator.disposeAll();

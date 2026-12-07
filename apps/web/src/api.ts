@@ -40,6 +40,11 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   bootstrap: () => req<BootstrapResponse>("/api/bootstrap"),
+  openPersonalAgent: (provider?: "claude" | "codex" | "antigravity" | "deepseek") =>
+    req<{ thread: Thread }>("/api/personal-agent", {
+      method: "POST",
+      body: JSON.stringify({ provider }),
+    }),
   createThread: (body: CreateThreadRequest) =>
     req<{ thread: Thread }>("/api/threads", { method: "POST", body: JSON.stringify(body) }),
   updateThread: (id: string, patch: { title?: string; taskGroup?: string | null }) =>

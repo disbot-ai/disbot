@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   ApprovalDecision,
   ApprovalRequest,
@@ -17,36 +17,39 @@ import type {
 } from "@pilot/contracts";
 import { api, PilotSocket } from "./api.js";
 import { AgentChatPane } from "./components/AgentChatPane.js";
-import { CommandPalette } from "./components/CommandPalette.js";
 import { DiffReviewPane } from "./components/DiffReviewPane.js";
-import { PilotStageHero } from "./components/PilotStageHero.js";
-import { Sidebar, type SidebarMode } from "./components/Sidebar.js";
-import { AttachSurfaceModal, SurfaceLiveBody } from "./components/SurfaceViewport.js";
+import { InboxView } from "./components/InboxView.js";
+import { NewSessionPanel } from "./components/NewSessionPanel.js";
+import { Sidebar } from "./components/Sidebar.js";
+import {
+  ExpandedSurfaceColumn,
+  SoftwareAttachModal,
+  type SurfaceViewState,
+} from "./components/SurfaceViewport.js";
 
-type ExpandedView =
-  | { type: "surface"; threadId: string; bindingId: string }
-  | { type: "diff"; threadId: string }
-  | null;
+type ActiveView = "new" | "inbox" | "workspace";
 
 export function App() {
-  const [theme, setTheme] = useState<"dark" | "light">("dark");
-  const [sidebarMode, setSidebarMode] = useState<SidebarMode>("directory");
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [showPalette, setShowPalette] = useState(false);
-
   const [providers, setProviders] = useState<ProviderStatus[]>([]);
   const [surfaceAdapters, setSurfaceAdapters] = useState<SurfaceAdapterInfo[]>([]);
   const [defaultCwd, setDefaultCwd] = useState("");
   const [threads, setThreads] = useState<Thread[]>([]);
   const [approvals, setApprovals] = useState<ApprovalRequest[]>([]);
 
-  // Multi-AI stage state: open chat columns + per-column collapsed rail state + optional expanded surface/diff
+  // Minimal 4-component workspace state
+  const [activeView, setActiveView] = useState<ActiveView>("new");
+  const [newPresetRepo, setNewPresetRepo] = useState<string | undefined>(undefined);
   const [openThreadIds, setOpenThreadIds] = useState<string[]>([]);
   const [collapsedByThread, setCollapsedByThread] = useState<Record<string, boolean>>({});
   const [focusedThreadId, setFocusedThreadId] = useState<string | null>(null);
-  const [expandedView, setExpandedView] = useState<ExpandedView>(null);
-  const [attachModalThreadId, setAttachModalThreadId] = useState<string | null>(null);
-  const [expandedSteerInput, setExpandedSteerInput] = useState("");
+
+  // 3-state Web 栏 & 软件栏 visibility per surface binding: expanded <-> popover <-> hidden
+  const [surfaceStateByBinding, setSurfaceStateByBinding] = useState<
+    Record<string, SurfaceViewState>
+  >({});
+  const [expandedDiffThreadId, setExpandedDiffThreadId] = useState<string | null>(null);
+  const [softwareModalThreadId, setSoftwareModalThreadId] = useState<string | null>(null);
+  const [webAttachingByThread, setWebAttachingByThread] = useState<Record<string, boolean>>({});
 
   // Live data caches
   const [eventsByThread, setEventsByThread] = useState<Record<string, StoredEvent[]>>({});
@@ -55,23 +58,6 @@ export function App() {
   const [terminalByBinding, setTerminalByBinding] = useState<Record<string, string>>({});
 
   const socketRef = useRef<PilotSocket | null>(null);
-
-  // Apply Ganbei Obsidian / Light theme token attribute on <html>
-  useEffect(() => {
-    document.documentElement.setAttribute("data-theme", theme);
-  }, [theme]);
-
-  // Global ⌘K palette shortcut & Esc to restore expanded surface
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        setShowPalette((v) => !v);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
 
   useEffect(() => {
     api
@@ -98,11 +84,23 @@ export function App() {
             ? prev.map((t) => (t.id === msg.thread.id ? msg.thread : t))
             : [msg.thread, ...prev];
         });
+        // If an agent requests human takeover on a hidden surface, gently pop it back up as a glass popover
+        for (const s of msg.thread.surfaces) {
+          if (s.controlOwner === "human") {
+            setSurfaceStateByBinding((prev) =>
+              prev[s.bindingId] === "hidden" ? { ...prev, [s.bindingId]: "popover" } : prev,
+            );
+          }
+        }
       } else if (msg.type === "thread.deleted") {
         setThreads((prev) => prev.filter((t) => t.id !== msg.threadId));
-        setOpenThreadIds((prev) => prev.filter((id) => id !== msg.threadId));
+        setOpenThreadIds((prev) => {
+          const next = prev.filter((id) => id !== msg.threadId);
+          if (next.length === 0) setActiveView("new");
+          return next;
+        });
         setFocusedThreadId((cur) => (cur === msg.threadId ? null : cur));
-        setExpandedView((cur) => (cur && cur.threadId === msg.threadId ? null : cur));
+        setExpandedDiffThreadId((cur) => (cur === msg.threadId ? null : cur));
       } else if (msg.type === "thread.event") {
         const tid = msg.event.threadId;
         setEventsByThread((prev) => {
@@ -132,7 +130,7 @@ export function App() {
     return () => sock.dispose();
   }, []);
 
-  // Load history + diff for every open thread in the center stage
+  // Load history + diff for every open thread
   useEffect(() => {
     for (const id of openThreadIds) {
       if (!eventsByThread[id]) {
@@ -175,244 +173,231 @@ export function App() {
   }, []);
 
   const openThreadInStage = (id: string, opts?: { addColumn?: boolean }) => {
+    setActiveView("workspace");
     setFocusedThreadId(id);
     setCollapsedByThread((prev) => ({ ...prev, [id]: false }));
     setOpenThreadIds((prev) => {
       if (prev.includes(id)) return prev;
       if (opts?.addColumn) return [...prev, id];
-      // Replace when single non-pinned flow, or append if user had collapsed rails
       return prev.length === 0 ? [id] : [...prev.filter((x) => collapsedByThread[x]), id];
     });
   };
 
+  const handleOpenPersonal = async () => {
+    const existing = threads.find((t) => t.kind === "personal");
+    if (existing) {
+      openThreadInStage(existing.id);
+      return;
+    }
+    try {
+      const { thread } = await api.openPersonalAgent();
+      setThreads((prev) => (prev.some((t) => t.id === thread.id) ? prev : [thread, ...prev]));
+      openThreadInStage(thread.id);
+    } catch {
+      // ignore transient error
+    }
+  };
+
   const handleCreateThread = async (req: CreateThreadRequest) => {
     const { thread } = await api.createThread(req);
+    setThreads((prev) => (prev.some((t) => t.id === thread.id) ? prev : [thread, ...prev]));
     setOpenThreadIds((prev) => (prev.includes(thread.id) ? prev : [...prev, thread.id]));
     setCollapsedByThread((prev) => ({ ...prev, [thread.id]: false }));
     setFocusedThreadId(thread.id);
-    setExpandedView(null);
+    setNewPresetRepo(undefined);
+    setActiveView("workspace");
   };
 
-  // When expanding a Surface or Diff to full stage, automatically collapse its parent AI chat column to a 44px rail!
-  const expandSurfaceToStage = (threadId: string, bindingId: string) => {
-    setCollapsedByThread((prev) => ({ ...prev, [threadId]: true }));
-    setExpandedView({ type: "surface", threadId, bindingId });
+  const setSurfaceState = (bindingId: string, state: SurfaceViewState) => {
+    setSurfaceStateByBinding((prev) => ({ ...prev, [bindingId]: state }));
   };
 
-  const expandDiffToStage = (threadId: string) => {
-    setCollapsedByThread((prev) => ({ ...prev, [threadId]: true }));
-    setExpandedView({ type: "diff", threadId });
-    api
-      .getDiff(threadId)
-      .then((res) => setDiffByThread((prev) => ({ ...prev, [threadId]: res.diff })))
-      .catch(() => {});
-  };
-
-  const restoreExpandedBackToChat = () => {
-    if (expandedView) {
-      setCollapsedByThread((prev) => ({ ...prev, [expandedView.threadId]: false }));
+  const handleClickWeb = async (thread: Thread) => {
+    const webSurf = thread.surfaces.find((s) => s.kind === "browser");
+    if (webSurf) {
+      const cur = surfaceStateByBinding[webSurf.bindingId] ?? "popover";
+      const next: SurfaceViewState =
+        cur === "hidden" ? "popover" : cur === "popover" ? "expanded" : "hidden";
+      setSurfaceState(webSurf.bindingId, next);
+      return;
     }
-    setExpandedView(null);
+
+    if (webAttachingByThread[thread.id]) return;
+    setWebAttachingByThread((prev) => ({ ...prev, [thread.id]: true }));
+    try {
+      const { binding } = await api.attachSurface(thread.id, {
+        adapterId: "ego-browser",
+        targetId: "ego-logged-in-space",
+        policy: "approve_actions",
+        initialUrl: "https://github.com",
+      });
+      setSurfaceState(binding.bindingId, "popover");
+    } finally {
+      setWebAttachingByThread((prev) => ({ ...prev, [thread.id]: false }));
+    }
   };
+
+  const handleClickSoftware = (thread: Thread) => {
+    const appSurfs = thread.surfaces.filter((s) => s.kind !== "browser");
+    if (
+      appSurfs.length > 0 &&
+      appSurfs.every((s) => (surfaceStateByBinding[s.bindingId] ?? "popover") === "hidden")
+    ) {
+      // 1-click re-summon the most recent hidden software popover
+      const latest = appSurfs[appSurfs.length - 1]!;
+      setSurfaceState(latest.bindingId, "popover");
+      return;
+    }
+    setSoftwareModalThreadId(thread.id);
+  };
+
+  const handleDetachSurface = async (bindingId: string) => {
+    await api.detachSurface(bindingId);
+    setSurfaceStateByBinding((prev) => {
+      const copy = { ...prev };
+      delete copy[bindingId];
+      return copy;
+    });
+  };
+
+  const personalThread = useMemo(
+    () => threads.find((t) => t.kind === "personal") ?? null,
+    [threads],
+  );
+
+  const threadsById = useMemo(() => new Map(threads.map((t) => [t.id, t])), [threads]);
+
+  const pendingApprovals = useMemo(
+    () => approvals.filter((a) => a.status === "pending"),
+    [approvals],
+  );
+
+  const reviewThreads = useMemo(
+    () => threads.filter((t) => t.attentionBucket === "ready_for_review"),
+    [threads],
+  );
+
+  const inboxCount = pendingApprovals.length + reviewThreads.length;
 
   const openThreads = useMemo(
     () =>
       openThreadIds
-        .map((id) => threads.find((t) => t.id === id))
+        .map((id) => threadsById.get(id))
         .filter((t): t is Thread => Boolean(t)),
-    [openThreadIds, threads],
+    [openThreadIds, threadsById],
   );
 
-  const expandedThread = expandedView
-    ? threads.find((t) => t.id === expandedView.threadId) ?? null
-    : null;
-  const expandedSurface =
-    expandedView?.type === "surface" && expandedThread
-      ? expandedThread.surfaces.find((s) => s.bindingId === expandedView.bindingId) ?? null
-      : null;
-
-  const attachModalThread = attachModalThreadId
-    ? threads.find((t) => t.id === attachModalThreadId) ?? null
+  const softwareModalThread = softwareModalThreadId
+    ? threadsById.get(softwareModalThreadId) ?? null
     : null;
 
   return (
-    <div className="pilot-shell">
+    <div className="disbot-shell">
       <Sidebar
-        providers={providers}
         threads={threads}
+        personalThread={personalThread}
+        inboxCount={inboxCount}
+        activeView={activeView}
         openThreadIds={openThreadIds}
         focusedThreadId={focusedThreadId}
-        defaultCwd={defaultCwd}
-        mode={sidebarMode}
-        theme={theme}
-        mobileOpen={mobileMenuOpen}
-        onModeChange={setSidebarMode}
-        onToggleTheme={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
-        onOpenPalette={() => setShowPalette(true)}
-        onGoHome={() => {
-          setOpenThreadIds([]);
-          setExpandedView(null);
-          setFocusedThreadId(null);
+        onOpenPersonal={handleOpenPersonal}
+        onOpenInbox={() => setActiveView("inbox")}
+        onOpenNew={(presetRepo) => {
+          setNewPresetRepo(presetRepo);
+          setActiveView("new");
         }}
         onOpenThread={openThreadInStage}
-        onCreateThread={handleCreateThread}
-        onCloseMobile={() => setMobileMenuOpen(false)}
       />
 
-      <main className="main-stage">
-        {openThreads.length === 0 ? (
-          <PilotStageHero
+      <main className="workspace-stage">
+        {activeView === "inbox" ? (
+          <InboxView
+            approvals={pendingApprovals}
+            reviewThreads={reviewThreads}
+            threadsById={threadsById}
+            onResolveApproval={async (id: string, decision: ApprovalDecision) => {
+              await api.resolveApproval(id, decision);
+            }}
+            onOpenThread={(tid) => openThreadInStage(tid)}
+          />
+        ) : activeView === "new" || openThreads.length === 0 ? (
+          <NewSessionPanel
             providers={providers}
-            surfaceAdapters={surfaceAdapters}
             defaultCwd={defaultCwd}
-            onCreateThread={handleCreateThread}
+            presetRepo={newPresetRepo}
+            onCreate={handleCreateThread}
           />
         ) : (
-          <>
-            {openThreads.map((t) => (
-              <AgentChatPane
-                key={t.id}
-                thread={t}
-                collapsed={Boolean(collapsedByThread[t.id])}
-                focused={focusedThreadId === t.id}
-                events={eventsByThread[t.id] ?? []}
-                approvals={approvals.filter((a) => a.threadId === t.id && a.status === "pending")}
-                diff={diffByThread[t.id] ?? null}
-                providers={providers}
-                framesByBinding={framesByBinding}
-                terminalByBinding={terminalByBinding}
-                expandedSurfaceId={
-                  expandedView?.type === "surface" && expandedView.threadId === t.id
-                    ? expandedView.bindingId
-                    : null
-                }
-                onFocus={() => setFocusedThreadId(t.id)}
-                onToggleCollapse={() =>
-                  setCollapsedByThread((prev) => ({ ...prev, [t.id]: !prev[t.id] }))
-                }
-                onCloseColumn={() => {
-                  setOpenThreadIds((prev) => prev.filter((id) => id !== t.id));
-                  setExpandedView((cur) => (cur?.threadId === t.id ? null : cur));
-                }}
-                onDeleteThread={async () => {
-                  await api.deleteThread(t.id);
-                }}
-                onSendMessage={async (prompt, opts) => {
-                  await api.sendMessage(t.id, prompt, opts);
-                }}
-                onInterrupt={async () => {
-                  await api.interrupt(t.id);
-                }}
-                onResolveApproval={async (id: string, decision: ApprovalDecision) => {
-                  await api.resolveApproval(id, decision);
-                }}
-                onHandoff={async (targetProvider, targetModel, instructions) => {
-                  await api.handoff(t.id, { targetProvider, targetModel, instructions });
-                }}
-                onOpenAttachSurface={() => setAttachModalThreadId(t.id)}
-                onExpandDiff={() => expandDiffToStage(t.id)}
-                onExpandSurface={(bindingId) => expandSurfaceToStage(t.id, bindingId)}
-                onSubscribeSurface={subscribeSurface}
-                onUnsubscribeSurface={unsubscribeSurface}
-                onSurfacePointer={sendPointer}
-                onSurfaceKey={sendKey}
-                onSurfaceTerminalInput={sendTerminalInput}
-                onSurfaceAction={sendSurfaceAction}
-                onDetachSurface={async (bindingId) => {
-                  await api.detachSurface(bindingId);
-                  setExpandedView((cur) =>
-                    cur?.type === "surface" && cur.bindingId === bindingId ? null : cur,
-                  );
-                }}
-              />
-            ))}
+          openThreads.map((t) => {
+            const expandedSurfaces = t.surfaces.filter(
+              (s) => (surfaceStateByBinding[s.bindingId] ?? "popover") === "expanded",
+            );
+            const showDiffBar = expandedDiffThreadId === t.id;
 
-            {/* FORM 2: Expanded Full-Stage Surface or Diff Panel (with owning AI collapsed to a 44px rail beside it) */}
-            {expandedView && expandedThread && (
-              <section className="expanded-stage">
-                <div className="expanded-bar">
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-                    <span className="tag tag-indigo">{expandedThread.provider}</span>
-                    <span style={{ fontWeight: 600, fontSize: 13 }}>{expandedThread.title}</span>
-                    <span style={{ color: "var(--ink-3)" }}>▸</span>
-                    <span style={{ fontFamily: "var(--font-mono)", fontSize: 12, color: "var(--ink-2)" }}>
-                      {expandedView.type === "diff"
-                        ? "PR Inline Diff"
-                        : expandedSurface
-                          ? `${expandedSurface.title} (${expandedSurface.hostLabel})`
-                          : "Surface"}
-                    </span>
-                  </div>
+            return (
+              <Fragment key={t.id}>
+                <AgentChatPane
+                  thread={t}
+                  collapsed={Boolean(collapsedByThread[t.id])}
+                  events={eventsByThread[t.id] ?? []}
+                  approvals={pendingApprovals.filter((a) => a.threadId === t.id)}
+                  diff={diffByThread[t.id] ?? null}
+                  isDiffExpanded={showDiffBar}
+                  providers={providers}
+                  framesByBinding={framesByBinding}
+                  terminalByBinding={terminalByBinding}
+                  surfaceStateByBinding={surfaceStateByBinding}
+                  webAttaching={Boolean(webAttachingByThread[t.id])}
+                  onFocus={() => setFocusedThreadId(t.id)}
+                  onToggleCollapse={() =>
+                    setCollapsedByThread((prev) => ({ ...prev, [t.id]: !prev[t.id] }))
+                  }
+                  onCloseColumn={() => {
+                    setOpenThreadIds((prev) => {
+                      const next = prev.filter((id) => id !== t.id);
+                      if (next.length === 0) setActiveView("new");
+                      return next;
+                    });
+                    if (expandedDiffThreadId === t.id) setExpandedDiffThreadId(null);
+                  }}
+                  onSendMessage={async (prompt, opts) => {
+                    await api.sendMessage(t.id, prompt, opts);
+                  }}
+                  onInterrupt={async () => {
+                    await api.interrupt(t.id);
+                  }}
+                  onResolveApproval={async (id: string, decision: ApprovalDecision) => {
+                    await api.resolveApproval(id, decision);
+                  }}
+                  onClickWeb={() => void handleClickWeb(t)}
+                  onClickSoftware={() => handleClickSoftware(t)}
+                  onToggleDiff={() => {
+                    setExpandedDiffThreadId((cur) => (cur === t.id ? null : t.id));
+                    api
+                      .getDiff(t.id)
+                      .then((res) => setDiffByThread((prev) => ({ ...prev, [t.id]: res.diff })))
+                      .catch(() => {});
+                  }}
+                  onSetSurfaceState={setSurfaceState}
+                  onSubscribeSurface={subscribeSurface}
+                  onUnsubscribeSurface={unsubscribeSurface}
+                  onSurfacePointer={sendPointer}
+                  onSurfaceKey={sendKey}
+                  onSurfaceTerminalInput={sendTerminalInput}
+                  onSurfaceAction={sendSurfaceAction}
+                />
 
-                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                    {expandedSurface && (
-                      <>
-                        {expandedSurface.controlOwner === "human" ? (
-                          <button
-                            className="btn btn-pill btn-xs"
-                            onClick={() =>
-                              sendSurfaceAction(expandedSurface.bindingId, { type: "resume_agent" })
-                            }
-                          >
-                            交还 Agent
-                          </button>
-                        ) : (
-                          <button
-                            className="btn btn-xs"
-                            onClick={() =>
-                              sendSurfaceAction(expandedSurface.bindingId, {
-                                type: "handoff_to_human",
-                                reason: "用户在大屏展开模式接管操作",
-                              })
-                            }
-                          >
-                            接管操作
-                          </button>
-                        )}
-                        {(expandedSurface.kind === "browser" || expandedSurface.kind === "desktop") && (
-                          <button
-                            className="btn btn-xs"
-                            onClick={() =>
-                              sendSurfaceAction(expandedSurface.bindingId, { type: "focus_native" })
-                            }
-                          >
-                            ↗ 原生窗口
-                          </button>
-                        )}
-                      </>
-                    )}
-                    <button className="btn btn-xs" onClick={restoreExpandedBackToChat}>
-                      收回到聊天框 ⤡
-                    </button>
-                  </div>
-                </div>
-
-                {expandedView.type === "diff" ? (
-                  <DiffReviewPane
-                    thread={expandedThread}
-                    diff={diffByThread[expandedThread.id] ?? null}
-                    onRefresh={async () => {
-                      const res = await api.getDiff(expandedThread.id);
-                      setDiffByThread((prev) => ({ ...prev, [expandedThread.id]: res.diff }));
-                    }}
-                    onSendReview={async (comments: InlineReviewComment[], generalNote?: string) => {
-                      await api.sendReview(expandedThread.id, comments, generalNote);
-                      restoreExpandedBackToChat();
-                    }}
-                    onCommit={async (message) => {
-                      const res = await api.commit(expandedThread.id, message);
-                      setDiffByThread((prev) => ({ ...prev, [expandedThread.id]: res.diff }));
-                    }}
-                    onMergeWorktree={async (commitMessage) => {
-                      await api.mergeWorktree(expandedThread.id, commitMessage, true);
-                      setExpandedView(null);
-                    }}
-                  />
-                ) : expandedSurface ? (
-                  <SurfaceLiveBody
-                    binding={expandedSurface}
-                    frame={framesByBinding[expandedSurface.bindingId] ?? null}
-                    terminalText={terminalByBinding[expandedSurface.bindingId] ?? ""}
+                {/* State 1: Expanded Web 栏 / 软件栏 columns beside their owning AI chat */}
+                {expandedSurfaces.map((s) => (
+                  <ExpandedSurfaceColumn
+                    key={s.bindingId}
+                    binding={s}
+                    threadTitle={t.title}
+                    frame={framesByBinding[s.bindingId] ?? null}
+                    terminalText={terminalByBinding[s.bindingId] ?? ""}
+                    onShrinkToPopover={() => setSurfaceState(s.bindingId, "popover")}
+                    onHide={() => setSurfaceState(s.bindingId, "hidden")}
+                    onDetach={handleDetachSurface}
                     onSubscribe={subscribeSurface}
                     onUnsubscribe={unsubscribeSurface}
                     onPointer={sendPointer}
@@ -420,59 +405,66 @@ export function App() {
                     onTerminalInput={sendTerminalInput}
                     onAction={sendSurfaceAction}
                   />
-                ) : null}
+                ))}
 
-                {/* Quick steer bar so user can keep instructing the owning AI without leaving expanded Surface/Diff */}
-                <form
-                  className="expanded-steer-bar"
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    if (!expandedSteerInput.trim()) return;
-                    const text = expandedSteerInput.trim();
-                    setExpandedSteerInput("");
-                    await api.sendMessage(expandedThread.id, text);
-                  }}
-                >
-                  <span className="tag">{expandedThread.provider}</span>
-                  <input
-                    value={expandedSteerInput}
-                    onChange={(e) => setExpandedSteerInput(e.target.value)}
-                    placeholder={`继续给「${expandedThread.title}」发指令（回车直接发送）...`}
-                  />
-                  <button type="submit" className="btn btn-pill btn-xs">
-                    发送
-                  </button>
-                </form>
-              </section>
-            )}
-          </>
+                {/* Conditional Expanded Diff column */}
+                {showDiffBar && (
+                  <section className="expanded-bar-column">
+                    <header className="glass-nav scrolled">
+                      <div className="chat-title-group">
+                        <span className="status-dot dot-accent" />
+                        <span className="chat-title">Diff</span>
+                        <span className="chat-subtitle">{t.title}</span>
+                      </div>
+                      <div className="chat-actions">
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => setExpandedDiffThreadId(null)}
+                        >
+                          收起
+                        </button>
+                      </div>
+                    </header>
+                    <DiffReviewPane
+                      thread={t}
+                      diff={diffByThread[t.id] ?? null}
+                      onRefresh={async () => {
+                        const res = await api.getDiff(t.id);
+                        setDiffByThread((prev) => ({ ...prev, [t.id]: res.diff }));
+                      }}
+                      onSendReview={async (comments: InlineReviewComment[], generalNote?: string) => {
+                        await api.sendReview(t.id, comments, generalNote);
+                        setExpandedDiffThreadId(null);
+                      }}
+                      onCommit={async (message) => {
+                        const res = await api.commit(t.id, message);
+                        setDiffByThread((prev) => ({ ...prev, [t.id]: res.diff }));
+                      }}
+                      onMergeWorktree={async (commitMessage) => {
+                        await api.mergeWorktree(t.id, commitMessage, true);
+                        setExpandedDiffThreadId(null);
+                      }}
+                    />
+                  </section>
+                )}
+              </Fragment>
+            );
+          })
         )}
       </main>
 
-      {attachModalThread && (
-        <AttachSurfaceModal
-          threadId={attachModalThread.id}
-          threadTitle={attachModalThread.title}
-          cwd={attachModalThread.cwd}
+      {softwareModalThread && (
+        <SoftwareAttachModal
+          threadId={softwareModalThread.id}
+          cwd={softwareModalThread.cwd}
           adapters={surfaceAdapters}
-          onAttached={(binding, openExpanded) => {
-            if (openExpanded) {
-              expandSurfaceToStage(attachModalThread.id, binding.bindingId);
-            }
-          }}
-          onClose={() => setAttachModalThreadId(null)}
-        />
-      )}
-
-      {showPalette && (
-        <CommandPalette
-          threads={threads}
-          onSelectThread={(id, addColumn) => openThreadInStage(id, { addColumn })}
-          onToggleSidebarMode={() =>
-            setSidebarMode((m) => (m === "directory" ? "task" : "directory"))
-          }
-          onToggleTheme={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
-          onClose={() => setShowPalette(false)}
+          existingBindings={softwareModalThread.surfaces.filter((s) => s.kind !== "browser")}
+          surfaceStateByBinding={surfaceStateByBinding}
+          onChangeState={setSurfaceState}
+          onDetach={handleDetachSurface}
+          onAttached={(binding) => setSurfaceState(binding.bindingId, "popover")}
+          onClose={() => setSoftwareModalThreadId(null)}
         />
       )}
     </div>

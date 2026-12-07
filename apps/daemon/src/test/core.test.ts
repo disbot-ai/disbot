@@ -148,6 +148,22 @@ test("Pilot daemon boots cleanly with zero telemetry, detects providers & surfac
     }).then((r) => r.json());
     assert.ok(Array.isArray(mcpInit.result?.tools));
     assert.ok(mcpInit.result.tools.some((t: { name: string }) => t.name === "surface_handoff"));
+
+    const personal1 = await fetch(`http://127.0.0.1:${port}/api/personal-agent`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({}),
+    }).then((r) => r.json());
+    assert.equal(personal1.thread.id, "thr_personal");
+    assert.equal(personal1.thread.kind, "personal");
+    assert.equal(personal1.thread.isWorktree, false);
+
+    const personal2 = await fetch(`http://127.0.0.1:${port}/api/personal-agent`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({}),
+    }).then((r) => r.json());
+    assert.equal(personal2.thread.id, personal1.thread.id);
   } finally {
     await daemon.shutdown();
     fs.rmSync(dir, { recursive: true, force: true });

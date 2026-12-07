@@ -45,6 +45,7 @@ export class PilotDb {
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS threads (
         id TEXT PRIMARY KEY,
+        kind TEXT NOT NULL DEFAULT 'project',
         title TEXT NOT NULL,
         task_group TEXT,
         provider TEXT NOT NULL,
@@ -109,10 +110,13 @@ export class PilotDb {
       );
     `);
 
-    // Safe online migration for existing local databases created before task_group existed
+    // Safe online migrations for existing local databases
     const cols = this.db.prepare(`PRAGMA table_info(threads)`).all() as Array<{ name: string }>;
     if (!cols.some((c) => c.name === "task_group")) {
       this.db.exec(`ALTER TABLE threads ADD COLUMN task_group TEXT;`);
+    }
+    if (!cols.some((c) => c.name === "kind")) {
+      this.db.exec(`ALTER TABLE threads ADD COLUMN kind TEXT NOT NULL DEFAULT 'project';`);
     }
   }
 
@@ -122,6 +126,7 @@ export class PilotDb {
 
   createThread(input: {
     id: string;
+    kind?: "project" | "personal";
     title: string;
     taskGroup?: string | null;
     provider: ProviderId;
@@ -135,11 +140,12 @@ export class PilotDb {
     const now = Date.now();
     this.db
       .prepare(
-        `INSERT INTO threads (id, title, task_group, provider, model, repo_root, cwd, branch, base_branch, is_worktree, status, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'idle', ?, ?)`,
+        `INSERT INTO threads (id, kind, title, task_group, provider, model, repo_root, cwd, branch, base_branch, is_worktree, status, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'idle', ?, ?)`,
       )
       .run(
         input.id,
+        input.kind ?? "project",
         input.title,
         input.taskGroup ?? null,
         input.provider,
@@ -392,6 +398,7 @@ export class PilotDb {
     const id = String(r.id);
     return {
       id,
+      kind: (r.kind ? String(r.kind) : "project") as Thread["kind"],
       title: String(r.title),
       taskGroup: r.task_group ? String(r.task_group) : null,
       provider: String(r.provider) as ProviderId,

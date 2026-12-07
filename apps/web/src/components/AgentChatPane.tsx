@@ -3,7 +3,6 @@ import type {
   ApprovalDecision,
   ApprovalRequest,
   EffortLevel,
-  PermissionMode,
   ProviderId,
   ProviderStatus,
   StoredEvent,
@@ -14,12 +13,12 @@ import type {
   Thread,
   WorkspaceDiff,
 } from "@pilot/contracts";
-import { InlineSurfaceCard } from "./SurfaceViewport.js";
+import { GlassSurfacePopover, type SurfaceViewState } from "./SurfaceViewport.js";
 
-const PROVIDER_SHORT: Record<ProviderId, string> = {
+const HARNESS_LABEL: Record<ProviderId, string> = {
   claude: "Claude",
   codex: "Codex",
-  antigravity: "Google AGY",
+  antigravity: "Google",
   deepseek: "DeepSeek",
 };
 
@@ -94,84 +93,91 @@ function foldEvents(events: StoredEvent[]): TimelineBlock[] {
   return blocks;
 }
 
+function statusDotClass(t: Thread): string {
+  if (t.attentionBucket === "needs_attention") return "dot-heat";
+  if (t.attentionBucket === "running") return "dot-live";
+  if (t.attentionBucket === "ready_for_review") return "dot-accent";
+  return "dot-idle";
+}
+
 interface AgentChatPaneProps {
   thread: Thread;
   collapsed: boolean;
-  focused: boolean;
   events: StoredEvent[];
   approvals: ApprovalRequest[];
   diff: WorkspaceDiff | null;
+  isDiffExpanded: boolean;
   providers: ProviderStatus[];
   framesByBinding: Record<string, SurfaceFrame>;
   terminalByBinding: Record<string, string>;
-  expandedSurfaceId: string | null;
+  surfaceStateByBinding: Record<string, SurfaceViewState>;
+  webAttaching: boolean;
   onFocus: () => void;
   onToggleCollapse: () => void;
   onCloseColumn: () => void;
-  onDeleteThread: () => Promise<void>;
   onSendMessage: (
     prompt: string,
-    opts?: { model?: string; effort?: EffortLevel; permissionMode?: PermissionMode },
+    opts?: { model?: string; effort?: EffortLevel },
   ) => Promise<void>;
   onInterrupt: () => Promise<void>;
   onResolveApproval: (id: string, decision: ApprovalDecision) => Promise<void>;
-  onHandoff: (targetProvider: ProviderId, targetModel?: string, instructions?: string) => Promise<void>;
-  onOpenAttachSurface: () => void;
-  onExpandDiff: () => void;
-  onExpandSurface: (bindingId: string) => void;
+  onClickWeb: () => void;
+  onClickSoftware: () => void;
+  onToggleDiff: () => void;
+  onSetSurfaceState: (bindingId: string, state: SurfaceViewState) => void;
   onSubscribeSurface: (bindingId: string) => void;
   onUnsubscribeSurface: (bindingId: string) => void;
   onSurfacePointer: (bindingId: string, event: SurfacePointerEvent) => void;
   onSurfaceKey: (bindingId: string, event: SurfaceKeyEvent) => void;
   onSurfaceTerminalInput: (bindingId: string, data: string) => void;
   onSurfaceAction: (bindingId: string, action: SurfaceDeviceAction) => void;
-  onDetachSurface: (bindingId: string) => Promise<void>;
 }
 
+/**
+ * Component 3: Minimal Apple Liquid Glass AI Chat Column.
+ * - Collapses into a 52px vertical rail on `−`.
+ * - Sticky frosted `.glass-nav` header with ONLY Web, 软件, conditional Diff, `−`, `×`.
+ * - Floating `.glass-popover-stack` renders State-2 Web/Software popovers inside this chat.
+ * - Floating solid-white composer with ONLY 模型, Effort, and 发送.
+ */
 export function AgentChatPane({
   thread,
   collapsed,
-  focused,
   events,
   approvals,
   diff,
+  isDiffExpanded,
   providers,
   framesByBinding,
   terminalByBinding,
-  expandedSurfaceId,
+  surfaceStateByBinding,
+  webAttaching,
   onFocus,
   onToggleCollapse,
   onCloseColumn,
-  onDeleteThread,
   onSendMessage,
   onInterrupt,
   onResolveApproval,
-  onHandoff,
-  onOpenAttachSurface,
-  onExpandDiff,
-  onExpandSurface,
+  onClickWeb,
+  onClickSoftware,
+  onToggleDiff,
+  onSetSurfaceState,
   onSubscribeSurface,
   onUnsubscribeSurface,
   onSurfacePointer,
   onSurfaceKey,
   onSurfaceTerminalInput,
   onSurfaceAction,
-  onDetachSurface,
 }: AgentChatPaneProps) {
   const [prompt, setPrompt] = useState("");
   const [sending, setSending] = useState(false);
   const [turnModel, setTurnModel] = useState<string>("default");
   const [customModel, setCustomModel] = useState("");
   const [turnEffort, setTurnEffort] = useState<EffortLevel>("high");
-  const [turnPerm, setTurnPerm] = useState<PermissionMode>("default");
-  const [showHandoff, setShowHandoff] = useState(false);
-  const [handoffTarget, setHandoffTarget] = useState<ProviderId>("codex");
-  const [handoffModel, setHandoffModel] = useState("default");
-  const [handoffNote, setHandoffNote] = useState("");
+  const [scrolled, setScrolled] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const providerInfo = providers.find((p) => p.id === thread.provider);
-  const handoffProviderInfo = providers.find((p) => p.id === handoffTarget);
   const blocks = useMemo(() => foldEvents(events), [events]);
 
   useEffect(() => {
@@ -182,57 +188,50 @@ export function AgentChatPane({
   }, [thread.id, thread.provider, thread.model, providerInfo]);
 
   useEffect(() => {
-    const def = handoffProviderInfo?.defaultModel ?? handoffProviderInfo?.models[0]?.id ?? "default";
-    setHandoffModel(def);
-  }, [handoffTarget, handoffProviderInfo]);
-
-  useEffect(() => {
     if (!collapsed) bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [blocks.length, approvals.length, collapsed]);
 
-  const dotCls =
-    thread.attentionBucket === "needs_attention"
-      ? "dot-amber"
-      : thread.attentionBucket === "running"
-        ? "dot-indigo"
-        : thread.attentionBucket === "ready_for_review"
-          ? "dot-green"
-          : "dot-muted";
+  const dotCls = statusDotClass(thread);
 
-  // COLLAPSED STATE: sleek 44px vertical obsidian rail (click to expand!)
+  // Collapsed state: 52px vertical Apple rail
   if (collapsed) {
     return (
       <div
-        className={`chat-rail ${thread.attentionBucket === "needs_attention" ? "needs-attention" : ""}`}
+        className="chat-rail"
         onClick={onToggleCollapse}
-        title={`点击展开：${thread.title} (${PROVIDER_SHORT[thread.provider]})`}
+        title={`点击展开：${thread.title}`}
       >
-        <span className={`dot ${dotCls}`} />
-        <span className="chat-rail-provider">{PROVIDER_SHORT[thread.provider]}</span>
+        <span className={`status-dot ${dotCls}`} />
         <span className="chat-rail-title">{thread.title}</span>
-        {approvals.length > 0 && (
-          <span className="chat-rail-badge" style={{ color: "var(--amber)", borderColor: "var(--amber)" }}>
-            !{approvals.length}
-          </span>
-        )}
-        {diff && diff.files.length > 0 && (
-          <span className="chat-rail-badge" style={{ color: "var(--green)" }}>
-            ±{diff.files.length}
-          </span>
-        )}
-        {thread.surfaces.length > 0 && (
-          <span className="chat-rail-badge" style={{ color: "var(--indigo)" }}>
-            S{thread.surfaces.length}
-          </span>
-        )}
+        {approvals.length > 0 && <span className="count-badge">{approvals.length}</span>}
       </div>
     );
   }
 
   const threadModels = providerInfo?.models ?? [];
   const selectedModelObj = threadModels.find((m) => m.id === turnModel);
-  const efforts = selectedModelObj?.supportedEfforts ?? ["low", "medium", "high", "max"];
-  const inlineSurfaces = thread.surfaces.filter((s) => s.bindingId !== expandedSurfaceId);
+  const efforts = (selectedModelObj?.supportedEfforts ?? ["low", "medium", "high", "max"]).filter(
+    (e) => e !== "none",
+  );
+
+  const browserSurfaces = thread.surfaces.filter((s) => s.kind === "browser");
+  const appSurfaces = thread.surfaces.filter((s) => s.kind !== "browser");
+
+  const webVisible = browserSurfaces.some(
+    (s) => (surfaceStateByBinding[s.bindingId] ?? "popover") !== "hidden",
+  );
+  const appVisible = appSurfaces.some(
+    (s) => (surfaceStateByBinding[s.bindingId] ?? "popover") !== "hidden",
+  );
+  const popoverSurfaces = thread.surfaces.filter(
+    (s) => (surfaceStateByBinding[s.bindingId] ?? "popover") === "popover",
+  );
+
+  const hasDiff = Boolean(diff && diff.files.length > 0);
+  const subtitle =
+    thread.kind === "personal"
+      ? HARNESS_LABEL[thread.provider]
+      : `${HARNESS_LABEL[thread.provider]}${thread.branch ? ` · ${thread.branch}` : ""}`;
 
   const submitPrompt = async () => {
     const text = prompt.trim();
@@ -241,281 +240,243 @@ export function AgentChatPane({
     setPrompt("");
     try {
       const m = turnModel === "__custom__" ? customModel.trim() || undefined : turnModel;
-      await onSendMessage(text, { model: m, effort: turnEffort, permissionMode: turnPerm });
+      await onSendMessage(text, { model: m, effort: turnEffort });
     } finally {
       setSending(false);
     }
   };
 
   return (
-    <section
-      className={`chat-column ${focused ? "focused" : ""}`}
-      onMouseDown={onFocus}
-    >
-      <div className="chat-header">
-        <div className="chat-header-left">
-          <span className={`dot ${dotCls}`} />
-          <span className="chat-header-title" title={thread.title}>
+    <section className="chat-column" onMouseDown={onFocus}>
+      <header className={`glass-nav ${scrolled ? "scrolled" : ""}`}>
+        <div className="chat-title-group">
+          <span className={`status-dot ${dotCls}`} />
+          <span className="chat-title" title={thread.title}>
             {thread.title}
           </span>
-          <span className="tag tag-indigo">{PROVIDER_SHORT[thread.provider]}</span>
-          {thread.branch && (
-            <span className="tag" title={thread.cwd}>
-              {thread.branch}
-            </span>
-          )}
+          <span className="chat-subtitle">{subtitle}</span>
         </div>
 
-        <div className="chat-header-right">
+        <div className="chat-actions">
           <button
-            className="icon-btn"
-            onClick={onExpandDiff}
-            title="展开 Git Diff 行内评审"
+            type="button"
+            className={`surface-trigger ${webVisible ? "active" : ""}`}
+            onClick={onClickWeb}
+            disabled={webAttaching}
+            title="打开或切换 Web 栏（弹窗 ↔ 展开 ↔ 隐藏）"
           >
-            Diff{diff && diff.files.length > 0 ? ` (${diff.files.length})` : ""}
+            {browserSurfaces.length > 0 && <span className="status-dot dot-live" />}
+            {webAttaching ? "连接中..." : "Web"}
           </button>
+
           <button
-            className="icon-btn"
-            onClick={onOpenAttachSurface}
-            title="给这个 AI 挂载浏览器 / 远程 CLI / 桌面 / 手机"
+            type="button"
+            className={`surface-trigger ${appVisible ? "active" : ""}`}
+            onClick={onClickSoftware}
+            title="打开或管理桌面软件 / 终端 / 远程桌面 / 手机"
           >
-            + Surface
+            {appSurfaces.length > 0 && <span className="status-dot dot-live" />}
+            软件{appSurfaces.length > 1 ? ` · ${appSurfaces.length}` : ""}
           </button>
+
+          {hasDiff && (
+            <button
+              type="button"
+              className={`surface-trigger ${isDiffExpanded ? "active" : ""}`}
+              onClick={onToggleDiff}
+              title="查看当前 Worktree 代码改动"
+            >
+              Diff · {diff!.files.length}
+            </button>
+          )}
+
           <button
-            className="icon-btn"
-            onClick={() => {
-              const other =
-                providers.find((p) => p.id !== thread.provider && p.installed)?.id ?? "codex";
-              setHandoffTarget(other);
-              setShowHandoff(true);
-            }}
-            title="跨模型无损接力"
+            type="button"
+            className="btn btn-ghost btn-sm"
+            style={{ padding: "0 9px", fontSize: 16 }}
+            onClick={onToggleCollapse}
+            title="缩起聊天框"
           >
-            换引擎
-          </button>
-          <button className="icon-btn" onClick={onToggleCollapse} title="缩起聊天框">
             −
           </button>
-          <button className="icon-btn" onClick={onCloseColumn} title="从主舞台关闭（会话保留在左栏）">
+
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            style={{ padding: "0 9px", fontSize: 16 }}
+            onClick={onCloseColumn}
+            title="从当前视图关闭（会话保留在侧边栏）"
+          >
             ×
           </button>
         </div>
-      </div>
+      </header>
 
-      {approvals.map((ap) => (
-        <div key={ap.id} className="approval-card">
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-            <strong style={{ fontSize: 12.5, color: "var(--amber)" }}>{ap.title}</strong>
-            <span className="tag tag-amber">{ap.kind}</span>
-          </div>
-          <pre>{ap.detail}</pre>
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            {ap.kind === "surface_handoff" ? (
-              <button
-                className="btn btn-pill btn-xs"
-                onClick={() => onResolveApproval(ap.id, "approve")}
-              >
-                操作完成 — 交还 Agent
-              </button>
-            ) : (
-              <>
-                <button
-                  className="btn btn-pill btn-xs"
-                  onClick={() => onResolveApproval(ap.id, "approve")}
-                >
-                  允许本次
-                </button>
-                <button
-                  className="btn btn-xs"
-                  onClick={() => onResolveApproval(ap.id, "approve_session")}
-                >
-                  本会话允许
-                </button>
-                <button
-                  className="btn btn-danger btn-xs"
-                  onClick={() => onResolveApproval(ap.id, "deny")}
-                >
-                  拒绝
-                </button>
-              </>
-            )}
-          </div>
+      {approvals.length > 0 && (
+        <div className="chat-approval-wrap">
+          {approvals.map((ap) => (
+            <div key={ap.id} className="approval-sheet">
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <span className="status-dot dot-heat" />
+                  <strong style={{ fontSize: 14.5 }}>{ap.title}</strong>
+                </div>
+              </div>
+              <pre>{ap.detail}</pre>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                {ap.kind === "surface_handoff" ? (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => onResolveApproval(ap.id, "approve")}
+                  >
+                    操作完成 — 交还 Agent
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={() => onResolveApproval(ap.id, "approve")}
+                    >
+                      允许
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => onResolveApproval(ap.id, "approve_session")}
+                    >
+                      本会话允许
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-danger btn-sm"
+                      onClick={() => onResolveApproval(ap.id, "deny")}
+                    >
+                      拒绝
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          ))}
         </div>
-      ))}
+      )}
 
-      <div className="chat-body">
+      <div
+        className="chat-scroll"
+        onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 8)}
+      >
         <div className="chat-stream">
           {blocks.length === 0 && (
-            <div
-              style={{
-                margin: "auto 0",
-                padding: "36px 28px",
-                borderRadius: "var(--r-lg)",
-                border: "1px solid var(--hairline)",
-                background: "var(--card-grad)",
-                boxShadow: "var(--specular)",
-                textAlign: "center",
-                position: "relative",
-              }}
-            >
-              <span className="reticle tl" />
-              <span className="reticle tr" />
-              <span className="reticle bl" />
-              <span className="reticle br" />
-              <div style={{ display: "inline-flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
-                <span className="dot dot-green" />
-                <span className="tag tag-copper">{PROVIDER_SHORT[thread.provider]}</span>
-                {thread.branch && <span className="tag">{thread.branch}</span>}
-              </div>
-              <h2
-                style={{
-                  margin: "0 0 8px",
-                  fontSize: 26,
-                  fontWeight: 600,
-                  letterSpacing: "-0.025em",
-                  background: "var(--hero-grad)",
-                  WebkitBackgroundClip: "text",
-                  backgroundClip: "text",
-                  color: "transparent",
-                }}
-              >
-                {thread.title}
-              </h2>
-              <div
-                style={{
-                  fontFamily: "var(--font-mono)",
-                  fontSize: 12.5,
-                  color: "var(--ink-3)",
-                  marginBottom: 20,
-                }}
-              >
-                {thread.cwd}
-              </div>
-              <div style={{ display: "flex", justifyContent: "center", gap: 10, flexWrap: "wrap" }}>
-                <button className="btn btn-copper" onClick={onOpenAttachSurface}>
-                  + 挂载已登录浏览器 / SSH / App
-                </button>
-                <button className="btn" onClick={onExpandDiff}>
-                  查看 Git Diff
-                </button>
-              </div>
+            <div className="chat-empty">
+              <h2 className="chat-empty-title">{thread.title}</h2>
+              <p className="chat-empty-sub">
+                {thread.kind === "personal"
+                  ? "你的常驻个人 Agent，可随时点击右上角 Web 或软件协同处理日常任务。"
+                  : thread.cwd}
+              </p>
             </div>
           )}
 
-        {blocks.map((b) => {
-          if (b.kind === "user") {
-            return (
-              <div key={b.key} className="msg-user">
-                {b.text}
-              </div>
-            );
-          }
-          if (b.kind === "assistant") {
-            return (
-              <div key={b.key} className="msg-assistant">
-                {b.text}
-              </div>
-            );
-          }
-          if (b.kind === "thinking") {
-            return (
-              <details key={b.key} className="thinking-card">
-                <summary>Reasoning</summary>
-                <div style={{ whiteSpace: "pre-wrap", marginTop: 6 }}>{b.text}</div>
-              </details>
-            );
-          }
-          if (b.kind === "tool") {
-            return (
-              <div key={b.key} className="tool-row">
-                <div className="tool-row-head">
-                  <span>{b.name}</span>
-                  <span
-                    className={`tag ${
-                      b.status === "ok"
-                        ? "tag-green"
-                        : b.status === "failed"
-                          ? "tag-red"
-                          : "tag-indigo"
-                    }`}
-                  >
-                    {b.status}
-                  </span>
+          {blocks.map((b) => {
+            if (b.kind === "user") {
+              return (
+                <div key={b.key} className="msg-user">
+                  {b.text}
                 </div>
-                {b.inputSummary && <pre className="tool-row-body">{b.inputSummary}</pre>}
-                {b.outputSummary && <pre className="tool-row-body">{b.outputSummary}</pre>}
+              );
+            }
+            if (b.kind === "assistant") {
+              return (
+                <div key={b.key} className="msg-assistant">
+                  {b.text}
+                </div>
+              );
+            }
+            if (b.kind === "thinking") {
+              return (
+                <details key={b.key} className="thinking-disclosure">
+                  <summary>思考过程</summary>
+                  <div style={{ whiteSpace: "pre-wrap", marginTop: 8 }}>{b.text}</div>
+                </details>
+              );
+            }
+            if (b.kind === "tool") {
+              return (
+                <div key={b.key} className="tool-panel">
+                  <div className="tool-panel-head">
+                    <span>{b.name}</span>
+                    <span
+                      style={{
+                        fontSize: 12,
+                        color:
+                          b.status === "ok"
+                            ? "var(--live)"
+                            : b.status === "failed"
+                              ? "var(--danger)"
+                              : "var(--accent)",
+                      }}
+                    >
+                      {b.status === "running" ? "运行中" : b.status === "ok" ? "完成" : "失败"}
+                    </span>
+                  </div>
+                  {b.inputSummary && <pre className="tool-panel-body">{b.inputSummary}</pre>}
+                  {b.outputSummary && <pre className="tool-panel-body">{b.outputSummary}</pre>}
+                </div>
+              );
+            }
+            return (
+              <div
+                key={b.key}
+                style={{
+                  fontSize: 13.5,
+                  color: b.level === "error" ? "var(--danger)" : "var(--text-3)",
+                  padding: "6px 12px",
+                  borderRadius: "var(--r-thumb)",
+                  background: b.level === "error" ? "var(--danger-bg)" : "transparent",
+                  whiteSpace: "pre-wrap",
+                }}
+              >
+                {b.text}
               </div>
             );
-          }
-          return (
-            <div
-              key={b.key}
-              className={`tag ${b.level === "error" ? "tag-red" : ""}`}
-              style={{ alignSelf: "flex-start", whiteSpace: "pre-wrap" }}
-            >
-              {b.text}
-            </div>
-          );
-        })}
+          })}
 
-        {diff && diff.files.length > 0 && (
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              padding: "8px 12px",
-              borderRadius: "var(--radius-sm)",
-              border: "1px solid var(--hairline)",
-              background: "var(--panel)",
-              fontFamily: "var(--font-mono)",
-              fontSize: 12,
-            }}
-          >
-            <span>
-              Worktree Diff · {diff.files.length} files{" "}
-              <span style={{ color: "var(--green)" }}>+{diff.totalAdditions}</span>{" "}
-              <span style={{ color: "var(--red)" }}>-{diff.totalDeletions}</span>
-            </span>
-            <button className="btn btn-pill btn-xs" onClick={onExpandDiff}>
-              审阅 Diff ⤢
-            </button>
-          </div>
-        )}
-
-        <div ref={bottomRef} />
+          <div ref={bottomRef} />
         </div>
       </div>
 
-      {/* FORM 1: Inline Surface Popover Cards bound directly inside this AI chat column */}
-      {inlineSurfaces.length > 0 && (
-        <div className="inline-surface-dock">
-          {inlineSurfaces.map((s) => (
-            <InlineSurfaceCard
+      {/* State 2: Floating Apple Liquid Glass Popovers inside this owning AI chat column */}
+      {popoverSurfaces.length > 0 && (
+        <div className="glass-popover-stack">
+          {popoverSurfaces.map((s) => (
+            <GlassSurfacePopover
               key={s.bindingId}
               binding={s}
               frame={framesByBinding[s.bindingId] ?? null}
               terminalText={terminalByBinding[s.bindingId] ?? ""}
-              onExpand={() => onExpandSurface(s.bindingId)}
+              onExpand={() => onSetSurfaceState(s.bindingId, "expanded")}
+              onHide={() => onSetSurfaceState(s.bindingId, "hidden")}
               onSubscribe={onSubscribeSurface}
               onUnsubscribe={onUnsubscribeSurface}
               onPointer={onSurfacePointer}
               onKey={onSurfaceKey}
               onTerminalInput={onSurfaceTerminalInput}
               onAction={onSurfaceAction}
-              onDetach={onDetachSurface}
             />
           ))}
         </div>
       )}
 
-      <div className="composer-shell">
-        <div className="composer">
+      {/* Floating solid-white Apple composer: strictly Model + Effort + Send */}
+      <div className="composer-wrap">
+        <div className="composer-panel">
           <textarea
-            className="composer-box"
+            className="composer-input"
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
-            placeholder={`给 ${PROVIDER_SHORT[thread.provider]} 下指令... (⌘↵ 发送)`}
+            placeholder="输入消息... (⌘↵ 发送)"
             onKeyDown={(e) => {
               if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
                 e.preventDefault();
@@ -523,26 +484,21 @@ export function AgentChatPane({
               }
             }}
           />
+
           {turnModel === "__custom__" && (
             <input
+              className="apple-input"
+              style={{ height: 36 }}
               value={customModel}
               onChange={(e) => setCustomModel(e.target.value)}
               placeholder="输入自定义模型 ID..."
-              style={{
-                height: 34,
-                padding: "0 12px",
-                borderRadius: 8,
-                border: "1px solid var(--copper-border)",
-                background: "var(--ground)",
-                fontFamily: "var(--font-mono)",
-                fontSize: 12.5,
-              }}
             />
           )}
-          <div className="composer-bar">
-            <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
+
+          <div className="composer-footer">
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
               <select
-                className="pill-select"
+                className="composer-select"
                 value={turnModel}
                 onChange={(e) => setTurnModel(e.target.value)}
                 title="切换模型"
@@ -559,10 +515,10 @@ export function AgentChatPane({
               </select>
 
               <select
-                className="pill-select"
+                className="composer-select"
                 value={turnEffort}
                 onChange={(e) => setTurnEffort(e.target.value as EffortLevel)}
-                title="思考强度"
+                title="Effort"
               >
                 {efforts.map((ef) => (
                   <option key={ef} value={ef}>
@@ -570,112 +526,26 @@ export function AgentChatPane({
                   </option>
                 ))}
               </select>
-
-              <select
-                className="pill-select"
-                value={turnPerm}
-                onChange={(e) => setTurnPerm(e.target.value as PermissionMode)}
-                title="权限模式"
-              >
-                <option value="default">询问</option>
-                <option value="acceptEdits">自动改文件</option>
-                <option value="plan">Plan</option>
-                <option value="bypass">Auto</option>
-              </select>
             </div>
 
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <button
-                className="icon-btn"
-                onClick={onDeleteThread}
-                title="永久删除会话并清理 Worktree"
-                style={{ color: "var(--ink-3)" }}
-              >
-                删除
-              </button>
               {thread.status === "running" && (
-                <button className="btn btn-sm" onClick={onInterrupt}>
+                <button type="button" className="btn btn-sm" onClick={onInterrupt}>
                   停止
                 </button>
               )}
               <button
-                className="btn btn-copper btn-sm"
-                style={{ height: 34, padding: "0 18px" }}
+                type="button"
+                className="btn btn-primary btn-sm"
                 disabled={!prompt.trim() || sending}
                 onClick={submitPrompt}
               >
-                发送 →
+                发送
               </button>
             </div>
           </div>
         </div>
       </div>
-
-      {showHandoff && (
-        <div className="modal-backdrop" onClick={() => setShowHandoff(false)}>
-          <form
-            className="modal-card"
-            onClick={(e) => e.stopPropagation()}
-            onSubmit={async (e) => {
-              e.preventDefault();
-              await onHandoff(
-                handoffTarget,
-                handoffModel !== "default" ? handoffModel : undefined,
-                handoffNote.trim() || undefined,
-              );
-              setShowHandoff(false);
-              setHandoffNote("");
-            }}
-          >
-            <strong>跨引擎无损接力 (Handoff)</strong>
-            <div style={{ fontSize: 12, color: "var(--ink-2)" }}>
-              自动打包当前 Worktree Git Diff 与近期目标摘要交给下一家引擎接手，不塞脏日志。
-            </div>
-            <div className="field-row">
-              <div className="field">
-                <label>目标引擎</label>
-                <select
-                  value={handoffTarget}
-                  onChange={(e) => setHandoffTarget(e.target.value as ProviderId)}
-                >
-                  {providers.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.label} {p.installed ? "✓" : "(未安装)"}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="field">
-                <label>目标模型</label>
-                <select value={handoffModel} onChange={(e) => setHandoffModel(e.target.value)}>
-                  {(handoffProviderInfo?.models ?? []).map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-            <div className="field">
-              <label>交接说明 (可选)</label>
-              <textarea
-                rows={3}
-                value={handoffNote}
-                onChange={(e) => setHandoffNote(e.target.value)}
-                placeholder="例如：严格审阅当前改动边界并修复潜在 Bug"
-              />
-            </div>
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-              <button type="button" className="btn" onClick={() => setShowHandoff(false)}>
-                取消
-              </button>
-              <button type="submit" className="btn btn-pill">
-                立即交接
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
     </section>
   );
 }

@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import type {
   ApprovalDecision,
@@ -41,13 +42,21 @@ export class PilotOrchestrator {
   ) {}
 
   async createThread(req: CreateThreadRequest): Promise<Thread> {
-    const resolvedInput = path.resolve(req.repoRoot);
+    const kind = req.kind ?? "project";
+    const resolvedInput = path.resolve(
+      kind === "personal" ? req.repoRoot || os.homedir() : req.repoRoot,
+    );
     if (!fs.existsSync(resolvedInput) || !fs.statSync(resolvedInput).isDirectory()) {
       throw new Error(`Directory does not exist: ${resolvedInput}`);
     }
 
-    const id = `thr_${crypto.randomUUID().slice(0, 10)}`;
-    const git = await isGitRepo(resolvedInput);
+    const id = kind === "personal" ? "thr_personal" : `thr_${crypto.randomUUID().slice(0, 10)}`;
+    if (kind === "personal") {
+      const existing = this.db.getThread(id);
+      if (existing) return existing;
+    }
+
+    const git = kind === "project" ? await isGitRepo(resolvedInput) : false;
     let repoRoot = resolvedInput;
     let cwd = resolvedInput;
     let branch: string | null = null;
@@ -58,7 +67,7 @@ export class PilotOrchestrator {
       repoRoot = await getRepoRoot(resolvedInput);
       branch = await getCurrentBranch(resolvedInput);
       baseBranch = req.baseBranch || branch;
-      if (req.createWorktree) {
+      if (req.createWorktree !== false) {
         const wt = await createIsolatedWorktree({
           repoRoot,
           threadId: id,
@@ -74,10 +83,15 @@ export class PilotOrchestrator {
 
     const title =
       req.title?.trim() ||
-      (req.initialPrompt ? req.initialPrompt.trim().slice(0, 56) : `${req.provider} · ${path.basename(repoRoot)}`);
+      (kind === "personal"
+        ? "个人 Agent"
+        : req.initialPrompt
+          ? req.initialPrompt.trim().slice(0, 56)
+          : `${req.provider} · ${path.basename(repoRoot)}`);
 
     const thread = this.db.createThread({
       id,
+      kind,
       title,
       taskGroup: req.taskGroup?.trim() || null,
       provider: req.provider,
