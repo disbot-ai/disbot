@@ -59,7 +59,7 @@ export function RightDrawer({
           <button
             type="button"
             className={`intent-seg-item ${activeTab === "inbox" ? "active" : ""}`}
-            style={{ height: 24, padding: "0 10px" }}
+            style={{ height: 28, padding: "0 12px" }}
             onClick={() => onChangeTab("inbox")}
           >
             <span>Inbox</span>
@@ -69,7 +69,7 @@ export function RightDrawer({
           <button
             type="button"
             className={`intent-seg-item ${activeTab === "diff" ? "active" : ""}`}
-            style={{ height: 24, padding: "0 10px" }}
+            style={{ height: 28, padding: "0 12px" }}
             onClick={() => onChangeTab("diff")}
           >
             <span>Diff{diffCount > 0 ? ` · ${diffCount}` : ""}</span>
@@ -114,10 +114,10 @@ export function RightDrawer({
                   background: "var(--surface-hatch)",
                 }}
               >
-                <div style={{ fontSize: 13.5, fontWeight: 600, color: "var(--text)" }}>
+                <div style={{ fontSize: 15, fontWeight: 600, color: "var(--text)" }}>
                   全部已处理
                 </div>
-                <div style={{ fontSize: 12, color: "var(--text-3)", marginTop: 4 }}>
+                <div style={{ fontSize: 13.5, color: "var(--text-3)", marginTop: 5 }}>
                   没有等待审批、接管或审阅的会话。
                 </div>
               </div>
@@ -125,14 +125,23 @@ export function RightDrawer({
               <>
                 {approvals.length > 0 && (
                   <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                    <span className="section-caption">等待审批与接管</span>
+                    <span
+                      style={{
+                        fontSize: 12.5,
+                        fontWeight: 600,
+                        letterSpacing: "0.02em",
+                        color: "var(--text-3)",
+                      }}
+                    >
+                      等待审批与接管
+                    </span>
                     {approvals.map((ap) => {
                       const t = threadsById.get(ap.threadId);
                       return (
                         <div
                           key={ap.id}
                           style={{
-                            padding: 12,
+                            padding: 13,
                             borderRadius: "var(--r-md)",
                             background: "var(--sidebar)",
                             border: "1px solid var(--border)",
@@ -142,9 +151,9 @@ export function RightDrawer({
                           }}
                         >
                           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                            <div style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 0 }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
                               <span className="agent-avatar agent-avatar-sm tone-attention" aria-hidden="true">!</span>
-                              <strong style={{ fontSize: 13, color: "var(--text)" }}>{ap.title}</strong>
+                              <strong style={{ fontSize: 14, color: "var(--text)" }}>{ap.title}</strong>
                             </div>
                             <button
                               type="button"
@@ -155,21 +164,21 @@ export function RightDrawer({
                             </button>
                           </div>
                           {t && (
-                            <div style={{ fontSize: 11.5, color: "var(--text-3)", marginTop: -4 }}>
+                            <div style={{ fontSize: 13, color: "var(--text-3)", marginTop: -4 }}>
                               {t.title}
                             </div>
                           )}
                           <pre
                             style={{
                               margin: 0,
-                              padding: "7px 9px",
+                              padding: "8px 10px",
                               borderRadius: "var(--r-sm)",
                               border: "1px solid var(--border-subtle)",
                               background: "var(--bg)",
                               fontFamily: "var(--mono)",
-                              fontSize: 11.5,
+                              fontSize: 12.5,
                               color: "var(--text-body)",
-                              maxHeight: 110,
+                              maxHeight: 120,
                               overflow: "auto",
                               whiteSpace: "pre-wrap",
                               wordBreak: "break-word",
@@ -220,23 +229,47 @@ export function RightDrawer({
 
                 {reviewThreads.length > 0 && (
                   <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                    <span className="section-caption">待审阅代码</span>
+                    <span
+                      style={{
+                        fontSize: 12.5,
+                        fontWeight: 600,
+                        letterSpacing: "0.02em",
+                        color: "var(--text-3)",
+                      }}
+                    >
+                      待审阅代码
+                    </span>
                     {reviewThreads.map((t) => (
                       <div
                         key={t.id}
-                        className="agent-row"
-                        style={{ border: "1px solid var(--border)", background: "var(--sidebar)" }}
+                        className="orca-child-row"
+                        style={{
+                          padding: "9px 11px",
+                          border: "1px solid var(--border)",
+                          background: "var(--sidebar)",
+                        }}
                         onClick={() => onOpenThread(t.id)}
                       >
                         <AgentAvatar provider={t.provider} tone={threadAvatarTone(t)} size="sm" />
                         <div style={{ flex: 1, minWidth: 0 }}>
-                          <div className="agent-row-title">{t.title}</div>
-                          <div className="agent-row-meta">
+                          <div
+                            style={{
+                              fontSize: 14,
+                              fontWeight: 500,
+                              color: "var(--text)",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            {t.title}
+                          </div>
+                          <div style={{ fontSize: 12.5, color: "var(--text-3)", display: "flex", gap: 6 }}>
                             <span>{t.provider}</span>
-                            {t.branch && <span className="wt-branch">· {t.branch}</span>}
+                            {t.branch && <span className="orca-wt-branch">· {t.branch}</span>}
                           </div>
                         </div>
-                        <span style={{ fontSize: 12, fontWeight: 500, color: "var(--primary)" }}>
+                        <span style={{ fontSize: 13, fontWeight: 500, color: "var(--primary)" }}>
                           审阅
                         </span>
                       </div>
@@ -256,7 +289,7 @@ export function RightDrawer({
             onMergeWorktree={(msg) => onMergeWorktree(focusedThread.id, msg)}
           />
         ) : (
-          <div style={{ padding: "48px 16px", textAlign: "center", color: "var(--text-3)", fontSize: 12.5 }}>
+          <div style={{ padding: "48px 16px", textAlign: "center", color: "var(--text-3)", fontSize: 14 }}>
             打开任意会话后，这里会显示当前 Worktree 的代码改动。
           </div>
         )}

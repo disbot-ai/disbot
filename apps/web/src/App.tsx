@@ -353,6 +353,22 @@ export function App() {
     setSoftwareModalThreadId(thread.id);
   };
 
+  const handleFocusSurface = (threadId: string, bindingId: string) => {
+    const state = surfaceStateByBinding[bindingId] ?? "popover";
+    if (state === "expanded") {
+      const loc = findTabLocation(layout, surfaceTabId(bindingId));
+      if (loc) {
+        setFocusedLeafId(loc.leafId);
+        setLayout((prev) => setActiveTab(prev, loc.leafId, surfaceTabId(bindingId)));
+      } else {
+        expandSurfaceToSplit(threadId, bindingId);
+      }
+      return;
+    }
+    openThreadTab(threadId);
+    setSurfaceStateByBinding((prev) => ({ ...prev, [bindingId]: "popover" }));
+  };
+
   const handleCloseTab = (tab: TabItem) => {
     if (tab.kind === "surface") {
       hideSurface(tab.bindingId);
@@ -373,6 +389,13 @@ export function App() {
   const reviewThreads = useMemo(
     () => threads.filter((t) => t.attentionBucket === "ready_for_review"),
     [threads],
+  );
+  const personalAttentionCount = useMemo(
+    () =>
+      personalThread
+        ? pendingApprovals.filter((a) => a.threadId === personalThread.id).length
+        : 0,
+    [personalThread, pendingApprovals],
   );
   const inboxCount = pendingApprovals.length + reviewThreads.length;
 
@@ -399,6 +422,7 @@ export function App() {
           personalThread={personalThread}
           diffByThread={diffByThread}
           inboxCount={inboxCount}
+          personalAttentionCount={personalAttentionCount}
           inboxDrawerOpen={rightDrawerOpen && rightDrawerTab === "inbox"}
           activeThreadId={focusedThread?.id ?? null}
           hasOpenPanes={Boolean(layout)}
@@ -406,6 +430,7 @@ export function App() {
           onToggleTheme={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
           onToggleCollapse={() => setSidebarCollapsed(true)}
           onOpenPersonal={handleOpenPersonal}
+          onFocusSurface={handleFocusSurface}
           onToggleInbox={() => {
             if (rightDrawerOpen && rightDrawerTab === "inbox") {
               setRightDrawerOpen(false);
@@ -437,7 +462,7 @@ export function App() {
                     </svg>
                   </button>
                 )}
-                <span style={{ fontSize: 12.5, fontWeight: 500, color: "var(--text-2)" }}>
+                <span style={{ fontSize: 14, fontWeight: 500, color: "var(--text-2)" }}>
                   工作区
                 </span>
               </div>

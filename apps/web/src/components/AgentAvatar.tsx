@@ -11,28 +11,61 @@ export function threadAvatarTone(t: Thread | undefined): AvatarTone {
   return "neutral";
 }
 
+/**
+ * Geometric Chinese Knot (盘长结 · Pan Chang Knot) SVG mark.
+ * Crisp architectural linework — symmetrical diamond lattice, side ear loops,
+ * top hanging ring, and balanced dual tassel strands.
+ */
+export function ChineseKnotGlyph({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      {/* Top hanging loop */}
+      <circle cx="12" cy="3.8" r="1.5" stroke="currentColor" strokeWidth="1.65" />
+      {/* Interwoven Pan Chang diamond body */}
+      <path
+        d="M12 5.4L18.4 11.8L12 18.2L5.6 11.8Z"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinejoin="round"
+      />
+      {/* Internal cross-weave lattice */}
+      <path
+        d="M8.8 8.6L15.2 15M15.2 8.6L8.8 15"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+      {/* Symmetrical left & right ear loops */}
+      <path
+        d="M5.6 10.1C3.2 10.1 3.2 13.5 5.6 13.5M18.4 10.1C20.8 10.1 20.8 13.5 18.4 13.5"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+      {/* Bottom central knot & dual tassel strands */}
+      <path
+        d="M12 18.2V20.6M9.8 18.8L8.9 22M14.2 18.8L15.1 22"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 export function HarnessGlyph({
   provider,
   isPersonal = false,
-  size = 13,
+  size = 14,
 }: {
   provider: ProviderId;
   isPersonal?: boolean;
   size?: number;
 }) {
   if (isPersonal) {
-    // Disbot signature geometric mark (architectural dual-aperture bot glyph)
-    return (
-      <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
-        <rect x="2.2" y="3.2" width="11.6" height="9.6" rx="2.4" stroke="currentColor" strokeWidth="1.5" />
-        <circle cx="6" cy="8" r="1.25" fill="currentColor" />
-        <circle cx="10" cy="8" r="1.25" fill="currentColor" />
-        <path d="M8 1.4V3.1" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-      </svg>
-    );
+    return <ChineseKnotGlyph size={size + 2} />;
   }
   if (provider === "claude") {
-    // Crisp 8-ray sunburst glyph
     return (
       <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
         <path
@@ -45,7 +78,6 @@ export function HarnessGlyph({
     );
   }
   if (provider === "codex") {
-    // Crisp geometric hex-terminal glyph
     return (
       <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
         <path
@@ -54,12 +86,17 @@ export function HarnessGlyph({
           strokeWidth="1.45"
           strokeLinejoin="round"
         />
-        <path d="M6.3 6.5L8.3 8L6.3 9.5M9.2 9.5H10.5" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" />
+        <path
+          d="M6.3 6.5L8.3 8L6.3 9.5M9.2 9.5H10.5"
+          stroke="currentColor"
+          strokeWidth="1.35"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
       </svg>
     );
   }
   if (provider === "antigravity") {
-    // Crisp 4-point architectural star
     return (
       <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
         <path
@@ -71,7 +108,6 @@ export function HarnessGlyph({
       </svg>
     );
   }
-  // DeepSeek geometric wave/crest
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <path
@@ -85,7 +121,7 @@ export function HarnessGlyph({
   );
 }
 
-export function SurfaceGlyph({ kind, size = 13 }: { kind: SurfaceKind; size?: number }) {
+export function SurfaceGlyph({ kind, size = 14 }: { kind: SurfaceKind; size?: number }) {
   if (kind === "browser") {
     return (
       <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -99,7 +135,13 @@ export function SurfaceGlyph({ kind, size = 13 }: { kind: SurfaceKind; size?: nu
     return (
       <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
         <rect x="2" y="2.8" width="12" height="10.4" rx="2" stroke="currentColor" strokeWidth="1.35" />
-        <path d="M5 6.4L7.2 8.2L5 10M8.6 10H11" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" />
+        <path
+          d="M5 6.4L7.2 8.2L5 10M8.6 10H11"
+          stroke="currentColor"
+          strokeWidth="1.35"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
       </svg>
     );
   }
@@ -119,16 +161,6 @@ export function SurfaceGlyph({ kind, size = 13 }: { kind: SurfaceKind; size?: nu
   );
 }
 
-/**
- * Intent-signature Semantic Agent Status Avatar Badge (5px squircle).
- * Color-coded directly by Intent's exact semantic tokens:
- *   active -> acid lime (#d3e34c) with diagonal hatch pulse
- *   attention -> warm amber (#ffa240)
- *   completed -> sage green
- *   waiting -> soft violet
- *   failed -> coral red
- *   neutral -> warm stone
- */
 export function AgentAvatar({
   provider,
   isPersonal = false,
@@ -140,9 +172,10 @@ export function AgentAvatar({
   tone?: AvatarTone;
   size?: "sm" | "md" | "lg";
 }) {
-  const glyphSize = size === "sm" ? 11 : size === "lg" ? 16 : 13;
+  const glyphSize = size === "sm" ? 12 : size === "lg" ? 18 : 14;
+  const cls = isPersonal && tone === "neutral" ? "tone-knot" : `tone-${tone}`;
   return (
-    <span className={`agent-avatar agent-avatar-${size} tone-${tone}`} aria-hidden="true">
+    <span className={`agent-avatar agent-avatar-${size} ${cls}`} aria-hidden="true">
       <HarnessGlyph provider={provider} isPersonal={isPersonal} size={glyphSize} />
     </span>
   );
@@ -159,22 +192,18 @@ export function SurfaceAvatar({
 }) {
   return (
     <span className={`agent-avatar agent-avatar-${size} tone-${tone}`} aria-hidden="true">
-      <SurfaceGlyph kind={kind} size={size === "sm" ? 11 : 13} />
+      <SurfaceGlyph kind={kind} size={size === "sm" ? 12 : 14} />
     </span>
   );
 }
 
-export function DisbotLogoMark({ size = 20 }: { size?: number }) {
+/**
+ * Disbot Chinese Knot Brand Seal (中国结印章图标)
+ */
+export function DisbotLogoMark({ size = 24 }: { size?: number }) {
   return (
     <span className="disbot-mark" style={{ width: size, height: size }} aria-hidden="true">
-      <svg width={Math.round(size * 0.72)} height={Math.round(size * 0.72)} viewBox="0 0 16 16" fill="none">
-        <path
-          d="M5.2 2.2V5.8C5.2 6.6 4.6 7.2 3.8 7.2H2.2M10.8 2.2V5.8C10.8 6.6 11.4 7.2 12.2 7.2H13.8M2.2 9.4H4.2C5 9.4 5.6 10 5.6 10.8V13.8M13.8 9.4H11.8C11 9.4 10.4 10 10.4 10.8V13.8M8 10.2V13.8"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="square"
-        />
-      </svg>
+      <ChineseKnotGlyph size={Math.round(size * 0.78)} />
     </span>
   );
 }

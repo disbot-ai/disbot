@@ -1,18 +1,17 @@
 /* ============================================================================
- * Disbot — Intent Design Language × Orca Multi-Pane Layout
+ * Disbot — Intent Design Language × Orca Layout × Chinese Knot Identity
  *
- * Authentic Intent tokens (extracted & distilled for Disbot):
- *   Warm stone neutral borders · 5px / 7px / 9px precision radii
- *   Disciplined 28px / 32px / 40px row rhythm · zero nested card bloat
- *   135° architectural diagonal hatch (--surface-hatch)
- *   Forest Emerald primary + Acid-Lime active + Semantic Agent Status Avatars
- *   Full Light & Warm-Charcoal Dark themes
+ * - Comfortable, legible typography scale (15px base, 15.5px chat, 14px sidebar)
+ * - Intent architectural precision: warm stone borders, 5/7/9px radii, 135° hatch
+ * - Forest Emerald primary + Acid-Lime active + Cinnabar Chinese Knot brand seal
+ * - Orca 3-zone shell: collapsible Bots + Projects sidebar, recursive splits, right drawer
+ * - Freely draggable & resizable floating Web / CUA windows inside each AI chat pane
  * ============================================================================ */
 
 :root {
   color-scheme: light;
 
-  /* Intent Light Surface & Neutral Scale (warm stone hue 20°/60°) */
+  /* Intent Light Surface & Warm Stone Neutral Scale */
   --bg: hsl(0 0% 100%);
   --sidebar: hsl(0 0% 96%);
   --surface: hsl(0 0% 100%);
@@ -22,16 +21,20 @@
   --active-row: hsl(20 4.8% 88.5%);
   --border: hsl(20 4.8% 87.6%);
   --border-subtle: hsl(20 4.8% 91.5%);
-  --border-strong: hsl(20 4.8% 79%);
+  --border-strong: hsl(20 4.8% 78%);
 
   /* Typography Ink */
-  --text: hsl(0 0% 4%);
-  --text-body: hsl(0 0% 18%);
+  --text: hsl(0 0% 5%);
+  --text-body: hsl(0 0% 17%);
   --text-2: hsl(60 0.8% 34%);
   --text-3: hsl(60 0.8% 49%);
   --text-4: hsl(60 0.8% 64%);
 
-  /* Intent Signature Semantic Palette */
+  /* Brand Seal (Chinese Knot Cinnabar Vermilion) */
+  --knot-red: #d4382c;
+  --knot-fg: #ffffff;
+
+  /* Intent Semantic Palette */
   --primary: hsl(145 67% 28%);
   --primary-hover: hsl(145 67% 23%);
   --primary-fg: #ffffff;
@@ -51,7 +54,7 @@
   --danger-surface: hsl(0 72% 62%);
   --unread: hsl(217 91% 58%);
 
-  /* Code / Diff Accents */
+  /* Diff Accents */
   --diff-add-text: hsl(145 67% 26%);
   --diff-add-bg: hsl(145 60% 94%);
   --diff-del-text: hsl(0 63% 38%);
@@ -65,23 +68,22 @@
     color-mix(in srgb, var(--border) 35%, transparent) 9px 10px
   );
 
-  /* Intent Strict Precision Radii (5px / 7px / 9px) */
-  --r-xs: 3px;
-  --r-sm: 5px;
-  --r-md: 7px;
-  --r-lg: 9px;
-  --r-xl: 12px;
+  /* Intent Precision Radii */
+  --r-xs: 4px;
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 10px;
+  --r-xl: 13px;
   --r-pill: 9999px;
 
-  /* Intent Disciplined Row & Chrome Rhythm */
-  --chrome-h: 42px;
-  --row-compact: 28px;
-  --row-regular: 32px;
-  --row-agent: 42px;
+  /* Generous Desktop Chrome & Row Rhythm */
+  --chrome-h: 46px;
+  --row-compact: 32px;
+  --row-regular: 36px;
 
-  /* Crisp Tight Elevations (no floaty SaaS blur) */
+  /* Tight Elevations */
   --sh-raised: 0 1px 2px rgba(0, 0, 0, 0.08);
-  --sh-overlay: 0 8px 24px rgba(0, 0, 0, 0.14), 0 2px 8px rgba(0, 0, 0, 0.08);
+  --sh-overlay: 0 10px 28px rgba(0, 0, 0, 0.16), 0 2px 8px rgba(0, 0, 0, 0.08);
 
   /* Typography */
   --font: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC",
@@ -91,31 +93,31 @@
   /* Motion */
   --motion-fast: 100ms;
   --motion-std: 150ms;
-  --motion-slow: 240ms;
   --ease-std: cubic-bezier(0.2, 0, 0, 1);
-  --ease-out: cubic-bezier(0.05, 0.7, 0.1, 1);
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
 
-  /* Intent Dark Warm Graphite Palette (hsl 0 0% 10.2% / 14.9% + warm 60° 0.8% 23.7% border) */
   --bg: hsl(0 0% 10.2%);
   --sidebar: hsl(0 0% 13.8%);
   --surface: hsl(0 0% 12.2%);
   --popover: hsl(0 0% 15.5%);
-  --muted: hsl(0 0% 16.5%);
-  --hover: hsl(60 0.8% 18.5%);
-  --active-row: hsl(60 0.8% 22%);
-  --border: hsl(60 0.8% 23.7%);
-  --border-subtle: hsl(60 0.8% 19%);
-  --border-strong: hsl(60 0.8% 31%);
+  --muted: hsl(0 0% 17%);
+  --hover: hsl(60 0.8% 19%);
+  --active-row: hsl(60 0.8% 22.5%);
+  --border: hsl(60 0.8% 24%);
+  --border-subtle: hsl(60 0.8% 19.5%);
+  --border-strong: hsl(60 0.8% 32%);
 
   --text: hsl(0 0% 97%);
-  --text-body: hsl(20 4.8% 87%);
-  --text-2: hsl(20 4.8% 72%);
-  --text-3: hsl(20 4.8% 55%);
-  --text-4: hsl(20 4.8% 40%);
+  --text-body: hsl(20 4.8% 88%);
+  --text-2: hsl(20 4.8% 74%);
+  --text-3: hsl(20 4.8% 58%);
+  --text-4: hsl(20 4.8% 43%);
+
+  --knot-red: #dc4336;
+  --knot-fg: #ffffff;
 
   --primary: hsl(145 58% 55%);
   --primary-hover: hsl(145 58% 62%);
@@ -149,7 +151,7 @@
   );
 
   --sh-raised: 0 1px 2px rgba(0, 0, 0, 0.34);
-  --sh-overlay: 0 12px 32px rgba(0, 0, 0, 0.56), 0 3px 10px rgba(0, 0, 0, 0.4);
+  --sh-overlay: 0 14px 36px rgba(0, 0, 0, 0.6), 0 3px 12px rgba(0, 0, 0, 0.42);
 }
 
 * {
@@ -165,8 +167,8 @@ body,
   background: var(--bg);
   color: var(--text);
   font-family: var(--font);
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: 15px;
+  line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow: hidden;
@@ -197,22 +199,18 @@ textarea {
 }
 
 /* ============================================================================
- * Intent Signature Semantic Agent Status Avatar (5px squircle)
+ * Chinese Knot Brand Seal & Intent Semantic Agent Avatars
  * ============================================================================ */
 
 .disbot-mark {
   border-radius: var(--r-sm);
-  background: var(--text);
-  color: var(--lime);
+  background: var(--knot-red);
+  color: var(--knot-fg);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-}
-
-[data-theme="dark"] .disbot-mark {
-  background: var(--lime);
-  color: var(--lime-fg);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
 }
 
 .agent-avatar {
@@ -227,21 +225,26 @@ textarea {
 }
 
 .agent-avatar-sm {
-  width: 18px;
-  height: 18px;
-  border-radius: 4px;
+  width: 21px;
+  height: 21px;
+  border-radius: 5px;
 }
 
 .agent-avatar-md {
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   border-radius: var(--r-sm);
 }
 
 .agent-avatar-lg {
-  width: 34px;
-  height: 34px;
+  width: 38px;
+  height: 38px;
   border-radius: var(--r-md);
+}
+
+.agent-avatar.tone-knot {
+  background: var(--knot-red);
+  color: var(--knot-fg);
 }
 
 .agent-avatar.tone-neutral {
@@ -294,21 +297,21 @@ textarea {
 }
 
 /* ============================================================================
- * App Shell: Orca 3-Zone Architecture in Intent Language
+ * App Shell: Orca 3-Zone Architecture
  * ============================================================================ */
 
 .disbot-shell {
   display: flex;
-  width: 100vw;
-  height: 100vh;
+  width: 100%;
+  height: 100%;
   background: var(--bg);
   overflow: hidden;
 }
 
-/* ---------- Component 1: Flat Orderly Intent × Orca Sidebar ---------- */
+/* ---------- Component 1: Orca-Structured Left Sidebar (Bots + Projects) ---------- */
 .sidebar {
-  width: 262px;
-  min-width: 262px;
+  width: 286px;
+  min-width: 286px;
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -319,7 +322,7 @@ textarea {
 
 .sidebar-brand {
   height: var(--chrome-h);
-  padding: 0 10px 0 12px;
+  padding: 0 10px 0 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -330,29 +333,29 @@ textarea {
 .brand-group {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   cursor: pointer;
 }
 
 .brand-wordmark {
-  font-size: 14.5px;
+  font-size: 16.5px;
   font-weight: 700;
   letter-spacing: -0.025em;
   color: var(--text);
 }
 
 .sidebar-search-wrap {
-  padding: 8px 10px 6px;
+  padding: 10px 10px 6px;
 }
 
 .sidebar-search {
   width: 100%;
-  height: var(--row-compact);
-  padding: 0 9px;
+  height: 34px;
+  padding: 0 11px;
   border-radius: var(--r-sm);
   border: 1px solid var(--border);
   background: var(--bg);
-  font-size: 12.5px;
+  font-size: 13.5px;
   color: var(--text);
   outline: none;
   transition: border-color var(--motion-fast) var(--ease-std);
@@ -369,44 +372,53 @@ textarea {
 .sidebar-scroll {
   flex: 1;
   overflow-y: auto;
-  padding: 4px 8px 12px;
+  padding: 4px 10px 14px;
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 
-/* Flat zero-card-bloat sidebar list (Intent disciplined row rhythm) */
 .sidebar-section {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
 }
 
 .sidebar-divider {
   height: 1px;
   background: var(--border-subtle);
-  margin: 2px 4px;
+  margin: 2px 2px;
 }
 
-.section-head {
+/* Orca collapsible section header (`▾ 个人 Agent` / `▾ 项目目录`) */
+.orca-sec-head {
+  height: 30px;
+  padding: 0 4px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 2px 4px 4px 6px;
+  gap: 6px;
+  cursor: pointer;
+  border-radius: var(--r-sm);
 }
 
-.section-caption {
-  font-size: 11px;
+.orca-sec-head:hover {
+  background: var(--hover);
+}
+
+.orca-sec-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--text-3);
+  color: var(--text-2);
 }
 
 .nav-row {
   width: 100%;
   height: var(--row-regular);
-  padding: 0 8px;
+  padding: 0 10px;
   border-radius: var(--r-sm);
   border: 1px solid transparent;
   background: transparent;
@@ -417,7 +429,7 @@ textarea {
   text-align: left;
   cursor: pointer;
   color: var(--text-body);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   transition: background var(--motion-fast) var(--ease-std), color var(--motion-fast) var(--ease-std);
 }
@@ -435,44 +447,137 @@ textarea {
 .nav-row-left {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   min-width: 0;
 }
 
-.dir-group {
+/* Orca Featured Bot Card (`个人 Agent`, modeled after Orca Bots `Scout`) */
+.orca-bot-card {
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--motion-fast) ease, background var(--motion-fast) ease;
+}
+
+.orca-bot-card:hover {
+  border-color: var(--border-strong);
+}
+
+.orca-bot-card.active {
+  border-color: var(--primary);
+  box-shadow: var(--sh-raised);
+}
+
+.orca-bot-title {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.25;
+}
+
+.orca-bot-sub {
+  font-size: 12.5px;
+  color: var(--text-3);
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Orca Indented Child Rows under Bot or Worktree (Home Chat / Web / CUA / Agent) */
+.orca-children {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin-bottom: 6px;
+  margin-top: 4px;
+  padding-left: 12px;
+  border-left: 1px solid var(--border-subtle);
+  margin-left: 13px;
+}
+
+.orca-child-row {
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  border-radius: var(--r-sm);
+  border: none;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+  color: var(--text-2);
+  font-size: 13.5px;
+  font-weight: 500;
+  transition: background var(--motion-fast) ease, color var(--motion-fast) ease;
+}
+
+.orca-child-row:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.orca-child-row.active {
+  background: var(--active-row);
+  color: var(--text);
+}
+
+.orca-child-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.orca-child-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Orca Project Directory & Worktree Group Card */
+.dir-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
 }
 
 .dir-head {
-  height: var(--row-compact);
+  height: 30px;
   padding: 0 6px;
   border-radius: var(--r-sm);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 600;
-  color: var(--text-2);
+  color: var(--text);
   cursor: pointer;
 }
 
 .dir-head:hover {
   background: var(--hover);
-  color: var(--text);
 }
 
 .dir-add-btn {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border-radius: var(--r-xs);
   border: none;
   background: transparent;
   color: var(--text-3);
-  font-size: 15px;
-  line-height: 22px;
+  font-size: 16px;
   cursor: pointer;
   opacity: 0;
   display: inline-flex;
@@ -490,56 +595,49 @@ textarea {
   color: var(--text);
 }
 
-/* Disciplined 42px Intent Agent Workspace Row */
-.agent-row {
-  width: 100%;
-  min-height: var(--row-agent);
-  padding: 5px 8px;
-  border-radius: var(--r-sm);
-  border: 1px solid transparent;
+/* Orca Worktree Card (like `checkout-flow-v2` / `eu-promo-checkout`) */
+.orca-wt-card {
+  border-radius: var(--r-md);
+  border: 1px solid var(--border-subtle);
   background: transparent;
+  padding: 8px 9px;
   display: flex;
-  align-items: center;
-  gap: 9px;
-  text-align: left;
+  flex-direction: column;
+  gap: 5px;
   cursor: pointer;
-  position: relative;
-  transition: background var(--motion-fast) var(--ease-std), border-color var(--motion-fast) var(--ease-std);
+  transition: background var(--motion-fast) ease, border-color var(--motion-fast) ease;
 }
 
-.agent-row:hover {
+.orca-wt-card:hover {
   background: var(--hover);
+  border-color: var(--border);
 }
 
-.agent-row.active {
+.orca-wt-card.active {
   background: var(--bg);
-  border-color: var(--border);
+  border-color: var(--border-strong);
   box-shadow: var(--sh-raised);
 }
 
-.agent-row-title {
-  font-size: 13px;
-  font-weight: 500;
+.orca-wt-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.orca-wt-title {
+  font-size: 14px;
+  font-weight: 600;
   color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  line-height: 1.25;
 }
 
-.agent-row-meta {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  margin-top: 2px;
-  font-size: 11px;
-  color: var(--text-3);
-  overflow: hidden;
-}
-
-.wt-branch {
+.orca-wt-branch {
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--text-3);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -548,30 +646,18 @@ textarea {
 
 .wt-age {
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--text-4);
   font-variant-numeric: tabular-nums;
-  flex-shrink: 0;
-}
-
-.wt-chip {
-  padding: 0 4px;
-  border-radius: var(--r-xs);
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--text-2);
-  font-size: 10px;
-  font-weight: 500;
-  line-height: 15px;
   flex-shrink: 0;
 }
 
 .diff-stat-badge {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
 }
@@ -581,20 +667,20 @@ textarea {
 
 .split-add-btn {
   opacity: 0;
-  height: 22px;
-  padding: 0 7px;
+  height: 24px;
+  padding: 0 8px;
   border-radius: var(--r-xs);
   border: 1px solid var(--border);
   background: var(--bg);
   color: var(--text-2);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   cursor: pointer;
   flex-shrink: 0;
   transition: opacity var(--motion-fast) ease, border-color var(--motion-fast) ease, color var(--motion-fast) ease;
 }
 
-.agent-row:hover .split-add-btn {
+.orca-wt-card:hover .split-add-btn {
   opacity: 1;
 }
 
@@ -604,17 +690,17 @@ textarea {
 }
 
 .sidebar-bottom {
-  padding: 8px;
+  padding: 10px;
   border-top: 1px solid var(--border-subtle);
 }
 
 /* ============================================================================
- * Intent Architectural Buttons, Controls & Badges (5px / 7px radii)
+ * Intent Architectural Buttons, Controls & Badges (Larger Legible Scale)
  * ============================================================================ */
 
 .icon-btn {
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   border-radius: var(--r-sm);
   border: 1px solid transparent;
   background: transparent;
@@ -624,17 +710,11 @@ textarea {
   justify-content: center;
   cursor: pointer;
   flex-shrink: 0;
-  transition: background var(--motion-fast) var(--ease-std), color var(--motion-fast) var(--ease-std),
-    border-color var(--motion-fast) var(--ease-std);
+  transition: background var(--motion-fast) var(--ease-std), color var(--motion-fast) var(--ease-std);
 }
 
 .icon-btn:hover {
   background: var(--hover);
-  color: var(--text);
-}
-
-.icon-btn.active {
-  background: var(--active-row);
   color: var(--text);
 }
 
@@ -643,18 +723,18 @@ textarea {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 32px;
-  padding: 0 12px;
+  height: 36px;
+  padding: 0 14px;
   border-radius: var(--r-md);
   border: 1px solid var(--border);
   background: var(--bg);
   color: var(--text);
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
   transition: background var(--motion-fast) var(--ease-std), border-color var(--motion-fast) var(--ease-std),
-    color var(--motion-fast) var(--ease-std), transform var(--motion-fast) ease;
+    transform var(--motion-fast) ease;
 }
 
 .btn:hover:not(:disabled) {
@@ -671,7 +751,6 @@ textarea {
   cursor: not-allowed;
 }
 
-/* Intent Signature Forest Emerald Primary CTA */
 .btn-primary {
   background: var(--primary);
   color: var(--primary-fg);
@@ -702,18 +781,13 @@ textarea {
   border-color: transparent;
 }
 
-.btn-danger:hover:not(:disabled) {
-  filter: brightness(0.96);
-}
-
 .btn-sm {
-  height: 26px;
-  padding: 0 9px;
-  font-size: 12px;
+  height: 29px;
+  padding: 0 10px;
+  font-size: 13px;
   border-radius: var(--r-sm);
 }
 
-/* Intent Crisp Segmented Strip (7px container / 5px active cell) */
 .intent-seg {
   display: inline-flex;
   align-items: center;
@@ -725,18 +799,18 @@ textarea {
 }
 
 .intent-seg-item {
-  height: 26px;
-  padding: 0 10px;
+  height: 30px;
+  padding: 0 12px;
   border-radius: var(--r-sm);
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 6px;
   white-space: nowrap;
   cursor: pointer;
   transition: all var(--motion-fast) var(--ease-std);
@@ -754,14 +828,14 @@ textarea {
 }
 
 .count-pill {
-  min-width: 19px;
-  height: 18px;
-  padding: 0 5px;
+  min-width: 21px;
+  height: 20px;
+  padding: 0 6px;
   border-radius: var(--r-xs);
   background: var(--attention);
   color: var(--attention-fg);
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
@@ -771,26 +845,26 @@ textarea {
 
 .kbd-hint {
   font-family: var(--mono);
-  font-size: 10.5px;
-  color: var(--text-4);
-  padding: 1px 5px;
+  font-size: 12px;
+  color: var(--text-3);
+  padding: 2px 7px;
   border-radius: var(--r-xs);
   border: 1px solid var(--border);
   background: var(--sidebar);
 }
 
 .intent-select {
-  height: 28px;
-  padding: 0 9px;
+  height: 32px;
+  padding: 0 10px;
   border-radius: var(--r-sm);
   border: 1px solid var(--border);
   background: var(--bg);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   color: var(--text-body);
   outline: none;
   cursor: pointer;
-  max-width: 220px;
+  max-width: 240px;
 }
 
 .intent-select:hover,
@@ -800,12 +874,12 @@ textarea {
 }
 
 .intent-input {
-  height: 30px;
-  padding: 0 10px;
+  height: 34px;
+  padding: 0 11px;
   border-radius: var(--r-sm);
   border: 1px solid var(--border);
   background: var(--bg);
-  font-size: 12.5px;
+  font-size: 13.5px;
   color: var(--text);
   outline: none;
   transition: border-color var(--motion-fast) ease;
@@ -832,7 +906,7 @@ textarea {
 
 .workspace-topbar {
   height: var(--chrome-h);
-  padding: 0 10px;
+  padding: 0 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -868,17 +942,8 @@ textarea {
   background: transparent;
 }
 
-.split-resizer.horizontal {
-  width: 5px;
-  margin: 0 -2px;
-  cursor: col-resize;
-}
-
-.split-resizer.vertical {
-  height: 5px;
-  margin: -2px 0;
-  cursor: row-resize;
-}
+.split-resizer.horizontal { width: 5px; margin: 0 -2px; cursor: col-resize; }
+.split-resizer.vertical { height: 5px; margin: -2px 0; cursor: row-resize; }
 
 .split-resizer::after {
   content: "";
@@ -906,10 +971,9 @@ textarea {
   overflow: hidden;
 }
 
-/* Flush 42px Orca × Intent Architectural Tab Bar */
 .pane-tabbar {
   height: var(--chrome-h);
-  padding: 0 8px 0 6px;
+  padding: 0 10px 0 8px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -923,7 +987,7 @@ textarea {
 .pane-tabs-scroll {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   min-width: 0;
   flex: 1;
   overflow-x: auto;
@@ -933,15 +997,15 @@ textarea {
 .pane-tabs-scroll::-webkit-scrollbar { display: none; }
 
 .pane-tab {
-  height: 30px;
-  min-width: 72px;
-  max-width: 210px;
-  padding: 0 6px 0 8px;
+  height: 34px;
+  min-width: 80px;
+  max-width: 225px;
+  padding: 0 7px 0 9px;
   border-radius: var(--r-sm);
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-2);
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 500;
   display: inline-flex;
   align-items: center;
@@ -965,7 +1029,6 @@ textarea {
   box-shadow: var(--sh-raised);
 }
 
-/* Focused pane subtle emerald architectural focus indicator */
 .pane-leaf.focused .pane-tab.active::before {
   content: "";
   position: absolute;
@@ -984,14 +1047,14 @@ textarea {
 }
 
 .pane-tab-close {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   border-radius: var(--r-xs);
   border: none;
   background: transparent;
   color: var(--text-3);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: 15px;
+  line-height: 20px;
   padding: 0;
   display: inline-flex;
   align-items: center;
@@ -1002,34 +1065,28 @@ textarea {
 }
 
 .pane-tab:hover .pane-tab-close,
-.pane-tab.active .pane-tab-close {
-  opacity: 1;
-}
-
-.pane-tab-close:hover {
-  background: var(--hover);
-  color: var(--text);
-}
+.pane-tab.active .pane-tab-close { opacity: 1; }
+.pane-tab-close:hover { background: var(--hover); color: var(--text); }
 
 .pane-tabbar-actions {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   flex-shrink: 0;
 }
 
 .surface-chip {
-  height: 26px;
-  padding: 0 9px;
+  height: 30px;
+  padding: 0 11px;
   border-radius: var(--r-sm);
   border: 1px solid var(--border);
   background: var(--bg);
   color: var(--text-2);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   cursor: pointer;
   white-space: nowrap;
   transition: all var(--motion-fast) var(--ease-std);
@@ -1042,7 +1099,7 @@ textarea {
 
 .surface-chip.active {
   background: var(--primary-soft);
-  border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+  border-color: color-mix(in srgb, var(--primary) 38%, var(--border));
   color: var(--primary);
 }
 
@@ -1056,7 +1113,6 @@ textarea {
   overflow: hidden;
 }
 
-/* Intent 135° Hatched Drag-to-Split Drop Overlay */
 .pane-drop-overlay {
   position: absolute;
   pointer-events: none;
@@ -1074,40 +1130,36 @@ textarea {
 .pane-drop-overlay.bottom { left: 6px; right: 6px; bottom: 6px; top: 50%; }
 .pane-drop-overlay.top { left: 6px; right: 6px; top: 6px; bottom: 50%; }
 
-/* Collapsed 46px Vertical Rail */
 .chat-rail {
-  width: 46px;
-  min-width: 46px;
+  width: 50px;
+  min-width: 50px;
   height: 100%;
   background: var(--sidebar);
   border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 12px 0;
-  gap: 10px;
+  padding: 14px 0;
+  gap: 12px;
   cursor: pointer;
   user-select: none;
-  transition: background var(--motion-fast) ease;
 }
 
-.chat-rail:hover {
-  background: var(--hover);
-}
+.chat-rail:hover { background: var(--hover); }
 
 .chat-rail-title {
   writing-mode: vertical-rl;
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 500;
   color: var(--text-2);
-  max-height: 260px;
+  max-height: 280px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 /* ============================================================================
- * Component 2: Intent Prompt-First New Session Hub (Architectural Hatch Frame)
+ * Component 2: Intent Prompt-First New Session Hub
  * ============================================================================ */
 
 .prompt-hub-stage {
@@ -1117,16 +1169,16 @@ textarea {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 32px 24px 64px;
+  padding: 36px 28px 68px;
   background: var(--bg);
 }
 
 .prompt-hub-inner {
   width: 100%;
-  max-width: 720px;
+  max-width: 760px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 20px;
 }
 
 .prompt-hub-head {
@@ -1138,21 +1190,20 @@ textarea {
 
 .hub-title {
   margin: 0;
-  font-size: 22px;
-  font-weight: 650;
+  font-size: 26px;
+  font-weight: 700;
   letter-spacing: -0.025em;
   color: var(--text);
 }
 
 .hub-sub {
   margin: 4px 0 0;
-  font-size: 13px;
+  font-size: 14.5px;
   color: var(--text-3);
 }
 
-/* Architectural hatched outer bezel framing the crisp Prompt Hub */
 .intent-hatch-frame {
-  padding: 6px;
+  padding: 7px;
   border-radius: var(--r-xl);
   border: 1px solid var(--border);
   background: var(--surface-hatch);
@@ -1168,12 +1219,12 @@ textarea {
 
 .prompt-hub-textarea {
   width: 100%;
-  min-height: 112px;
-  padding: 16px 18px 12px;
+  min-height: 124px;
+  padding: 18px 20px 14px;
   border: none;
   background: transparent;
-  font-size: 14.5px;
-  line-height: 1.65;
+  font-size: 16px;
+  line-height: 1.7;
   color: var(--text);
   resize: none;
   outline: none;
@@ -1184,7 +1235,7 @@ textarea {
 }
 
 .prompt-hub-toolbar {
-  padding: 10px 14px;
+  padding: 12px 16px;
   border-top: 1px solid var(--border-subtle);
   background: var(--sidebar);
   display: flex;
@@ -1210,12 +1261,12 @@ textarea {
 
 .hub-dir-field {
   flex: 1;
-  min-width: 220px;
+  min-width: 240px;
   display: flex;
   align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 9px;
+  gap: 8px;
+  height: 34px;
+  padding: 0 11px;
   border-radius: var(--r-sm);
   border: 1px solid var(--border);
   background: var(--bg);
@@ -1227,27 +1278,26 @@ textarea {
   border: none;
   background: transparent;
   font-family: var(--mono);
-  font-size: 11.5px;
+  font-size: 13px;
   color: var(--text);
   outline: none;
 }
 
 .wt-tag {
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
-  padding: 1px 5px;
+  padding: 2px 6px;
   border-radius: var(--r-xs);
   background: var(--primary-soft);
   color: var(--primary);
   flex-shrink: 0;
 }
 
-/* Effort Precision Stepper (Intent clean 4-notch ticks) */
 .effort-stepper {
   display: inline-flex;
   align-items: center;
-  height: 28px;
+  height: 32px;
   padding: 2px;
   gap: 2px;
   border-radius: var(--r-sm);
@@ -1256,22 +1306,20 @@ textarea {
 }
 
 .effort-step {
-  height: 22px;
-  padding: 0 8px;
+  height: 26px;
+  padding: 0 9px;
   border-radius: var(--r-xs);
   border: none;
   background: transparent;
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--text-3);
   cursor: pointer;
   transition: all var(--motion-fast) ease;
 }
 
-.effort-step:hover {
-  color: var(--text);
-}
+.effort-step:hover { color: var(--text); }
 
 .effort-step.active {
   background: var(--primary-soft);
@@ -1280,36 +1328,36 @@ textarea {
 }
 
 /* ============================================================================
- * Component 3: Intent × Orca Chat Stream & Composer
+ * Component 3: Chat Stream & Composer (Generous 15.5px Readability)
  * ============================================================================ */
 
 .chat-approval-wrap {
-  padding: 10px 18px 0;
+  padding: 12px 20px 0;
   flex-shrink: 0;
 }
 
 .approval-banner {
-  max-width: 740px;
-  margin: 0 auto 8px;
-  padding: 12px 14px;
+  max-width: 760px;
+  margin: 0 auto 10px;
+  padding: 14px 16px;
   border-radius: var(--r-md);
   border: 1px solid var(--attention);
   background: var(--attention-soft);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
 
 .approval-banner pre {
   margin: 0;
-  padding: 8px 10px;
+  padding: 9px 11px;
   border-radius: var(--r-sm);
   border: 1px solid var(--border);
   background: var(--bg);
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-body);
-  max-height: 120px;
+  max-height: 130px;
   overflow: auto;
   white-space: pre-wrap;
   word-break: break-word;
@@ -1319,7 +1367,7 @@ textarea {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 20px 22px 24px;
+  padding: 22px 24px 26px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1327,26 +1375,26 @@ textarea {
 
 .chat-stream {
   width: 100%;
-  max-width: 740px;
+  max-width: 760px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
   flex: 1;
 }
 
 .chat-empty {
   margin: auto 0;
   text-align: center;
-  padding: 36px 20px;
+  padding: 40px 20px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
 }
 
 .chat-empty-title {
   margin: 0;
-  font-size: 18px;
+  font-size: 21px;
   font-weight: 650;
   letter-spacing: -0.02em;
   color: var(--text);
@@ -1354,9 +1402,9 @@ textarea {
 
 .chat-empty-sub {
   margin: 0;
-  max-width: 440px;
+  max-width: 480px;
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-3);
   word-break: break-all;
 }
@@ -1364,13 +1412,13 @@ textarea {
 .msg-user {
   align-self: flex-end;
   max-width: 82%;
-  padding: 10px 14px;
+  padding: 12px 16px;
   border-radius: var(--r-lg);
   border: 1px solid var(--border);
   background: var(--sidebar);
   color: var(--text);
-  font-size: 14px;
-  line-height: 1.65;
+  font-size: 15.5px;
+  line-height: 1.7;
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -1379,14 +1427,14 @@ textarea {
   align-self: flex-start;
   width: 100%;
   color: var(--text-body);
-  font-size: 14.5px;
-  line-height: 1.75;
+  font-size: 15.5px;
+  line-height: 1.8;
   white-space: pre-wrap;
   word-break: break-word;
 }
 
 .thinking-line {
-  font-size: 12.5px;
+  font-size: 13.5px;
   color: var(--text-3);
   border-bottom: 1px solid var(--border-subtle);
   padding-bottom: 8px;
@@ -1405,8 +1453,8 @@ textarea {
   border-radius: var(--r-md);
   border: 1px solid var(--border);
   background: var(--sidebar);
-  padding: 6px 10px;
-  font-size: 12.5px;
+  padding: 8px 12px;
+  font-size: 13.5px;
 }
 
 .tool-line summary {
@@ -1421,10 +1469,10 @@ textarea {
 .tool-line-left {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   min-width: 0;
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text);
 }
 
@@ -1436,23 +1484,22 @@ textarea {
 }
 
 .tool-panel-body {
-  margin: 7px 0 0;
-  padding: 8px 10px;
+  margin: 8px 0 0;
+  padding: 9px 11px;
   border-radius: var(--r-sm);
   border: 1px solid var(--border-subtle);
   background: var(--bg);
   font-family: var(--mono);
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--text-2);
   white-space: pre-wrap;
   word-break: break-word;
-  max-height: 160px;
+  max-height: 180px;
   overflow-y: auto;
 }
 
-/* Crisp Architectural Composer */
 .composer-wrap {
-  padding: 8px 22px 16px;
+  padding: 8px 24px 18px;
   display: flex;
   justify-content: center;
   flex-shrink: 0;
@@ -1460,13 +1507,12 @@ textarea {
 
 .composer-panel {
   width: 100%;
-  max-width: 740px;
+  max-width: 760px;
   border-radius: var(--r-lg);
   border: 1px solid var(--border);
   background: var(--bg);
   box-shadow: var(--sh-raised);
   overflow: hidden;
-  transition: border-color var(--motion-fast) ease;
 }
 
 .composer-panel:focus-within {
@@ -1475,24 +1521,22 @@ textarea {
 
 .composer-input {
   width: 100%;
-  min-height: 48px;
-  max-height: 160px;
-  padding: 12px 14px 8px;
+  min-height: 54px;
+  max-height: 170px;
+  padding: 13px 16px 9px;
   border: none;
   background: transparent;
-  font-size: 14px;
-  line-height: 1.6;
+  font-size: 15.5px;
+  line-height: 1.65;
   color: var(--text);
   resize: none;
   outline: none;
 }
 
-.composer-input::placeholder {
-  color: var(--text-4);
-}
+.composer-input::placeholder { color: var(--text-4); }
 
 .composer-footer {
-  padding: 7px 10px;
+  padding: 8px 12px;
   border-top: 1px solid var(--border-subtle);
   background: var(--sidebar);
   display: flex;
@@ -1503,38 +1547,31 @@ textarea {
 }
 
 .composer-send-btn {
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   border-radius: var(--r-sm);
   border: none;
   background: var(--primary);
   color: var(--primary-fg);
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: background var(--motion-fast) ease, opacity var(--motion-fast) ease;
 }
 
-.composer-send-btn:hover:not(:disabled) {
-  background: var(--primary-hover);
-}
-
-.composer-send-btn:disabled {
-  opacity: 0.35;
-  cursor: not-allowed;
-}
+.composer-send-btn:hover:not(:disabled) { background: var(--primary-hover); }
+.composer-send-btn:disabled { opacity: 0.35; cursor: not-allowed; }
 
 .composer-stop-btn {
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   border-radius: var(--r-sm);
   border: 1px solid var(--border);
   background: var(--text);
   color: var(--bg);
-  font-size: 10px;
+  font-size: 11px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1542,22 +1579,19 @@ textarea {
 }
 
 /* ============================================================================
- * Component 4: 3-State Web 栏 & 软件栏 (Split Tab ↔ Floating Popover ↔ Hidden)
+ * Component 4: Freely Draggable & Resizable Floating Web / CUA Windows
  * ============================================================================ */
 
-.popover-stack {
+.float-layer {
   position: absolute;
-  right: 16px;
-  bottom: 140px;
-  width: min(430px, calc(100% - 32px));
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  z-index: 20;
+  inset: 0;
   pointer-events: none;
+  z-index: 20;
+  overflow: hidden;
 }
 
 .intent-popover {
+  position: absolute;
   pointer-events: auto;
   border-radius: var(--r-lg);
   border: 1px solid var(--border-strong);
@@ -1566,10 +1600,17 @@ textarea {
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  min-width: 280px;
+  min-height: 210px;
+}
+
+.intent-popover.interacting {
+  border-color: var(--primary);
+  user-select: none;
 }
 
 .intent-popover-head {
-  height: 36px;
+  height: 38px;
   padding: 0 8px 0 10px;
   background: var(--sidebar);
   border-bottom: 1px solid var(--border);
@@ -1577,13 +1618,20 @@ textarea {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  cursor: grab;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.intent-popover.interacting .intent-popover-head {
+  cursor: grabbing;
 }
 
 .intent-popover-title {
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 600;
   color: var(--text);
   min-width: 0;
@@ -1592,20 +1640,44 @@ textarea {
   white-space: nowrap;
 }
 
-.intent-popover-body {
-  height: 264px;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  background: #121211;
+.drag-grip {
+  color: var(--text-4);
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
 }
 
-.intent-popover-body.portrait {
-  height: 330px;
+.intent-popover-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: #121211;
+  position: relative;
+}
+
+/* Corner Resize Grip (SE) */
+.float-resize-se {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 18px;
+  height: 18px;
+  cursor: nwse-resize;
+  z-index: 5;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 3px;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.float-resize-se:hover {
+  color: var(--lime);
 }
 
 .surf-nav {
-  padding: 6px 8px;
+  padding: 7px 9px;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1615,20 +1687,18 @@ textarea {
 
 .surf-url-input {
   flex: 1;
-  height: 26px;
-  padding: 0 9px;
+  height: 29px;
+  padding: 0 10px;
   border-radius: var(--r-sm);
   border: 1px solid var(--border);
   background: var(--bg);
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--text);
   outline: none;
 }
 
-.surf-url-input:focus {
-  border-color: var(--primary);
-}
+.surf-url-input:focus { border-color: var(--primary); }
 
 .surf-canvas-stage {
   flex: 1;
@@ -1673,7 +1743,7 @@ textarea {
   background: #141413;
   color: #e6e5e0;
   font-family: var(--mono);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .surf-term-log {
@@ -1689,7 +1759,7 @@ textarea {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 12px;
+  padding: 9px 12px;
   border-top: 1px solid rgba(255, 255, 255, 0.09);
   background: #1c1c1a;
 }
@@ -1701,16 +1771,16 @@ textarea {
   outline: none;
   font-family: var(--mono);
   color: #ffffff;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 /* ============================================================================
- * Right Contextual Drawer (Orca Inspector × Intent Precision)
+ * Right Contextual Drawer (Orca Inspector)
  * ============================================================================ */
 
 .right-drawer {
-  width: 364px;
-  min-width: 364px;
+  width: 380px;
+  min-width: 380px;
   height: 100%;
   background: var(--bg);
   border-left: 1px solid var(--border);
@@ -1751,7 +1821,7 @@ textarea {
 .diff-scroll {
   flex: 1;
   overflow-y: auto;
-  padding: 12px 14px;
+  padding: 14px 16px;
 }
 
 .diff-file {
@@ -1759,47 +1829,43 @@ textarea {
   border: 1px solid var(--border);
   background: var(--bg);
   overflow: hidden;
-  margin-bottom: 12px;
+  margin-bottom: 14px;
 }
 
 .diff-file-head {
-  padding: 7px 10px;
+  padding: 8px 12px;
   border-bottom: 1px solid var(--border-subtle);
   background: var(--sidebar);
   display: flex;
   align-items: center;
   justify-content: space-between;
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .diff-table {
   width: 100%;
   border-collapse: collapse;
   font-family: var(--mono);
-  font-size: 11.5px;
+  font-size: 12.5px;
 }
 
 .diff-table td {
-  padding: 2px 8px;
+  padding: 2.5px 9px;
   vertical-align: top;
   white-space: pre-wrap;
   word-break: break-all;
 }
 
 .diff-ln {
-  width: 38px;
+  width: 40px;
   text-align: right;
   color: var(--text-4);
   border-right: 1px solid var(--border-subtle);
   user-select: none;
 }
 
-.diff-add-btn {
-  width: 24px;
-  padding: 0 !important;
-  text-align: center;
-}
+.diff-add-btn { width: 24px; padding: 0 !important; text-align: center; }
 
 .diff-add-btn button {
   opacity: 0;
@@ -1807,8 +1873,8 @@ textarea {
   background: var(--primary);
   color: var(--primary-fg);
   border-radius: var(--r-xs);
-  width: 18px;
-  height: 18px;
+  width: 19px;
+  height: 19px;
   cursor: pointer;
 }
 
@@ -1818,7 +1884,7 @@ textarea {
 .diff-hunk { background: var(--sidebar); color: var(--text-3); }
 
 .diff-footer {
-  padding: 10px 14px;
+  padding: 12px 14px;
   background: var(--sidebar);
   border-top: 1px solid var(--border);
   display: flex;
@@ -1826,11 +1892,11 @@ textarea {
   gap: 8px;
 }
 
-/* Crisp Architectural Modal Sheet */
+/* Modal Sheet */
 .modal-scrim {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.36);
+  background: rgba(0, 0, 0, 0.38);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1840,7 +1906,7 @@ textarea {
 
 .modal-sheet {
   width: 100%;
-  max-width: 520px;
+  max-width: 540px;
   border-radius: var(--r-lg);
   border: 1px solid var(--border-strong);
   background: var(--bg);
@@ -1849,8 +1915,8 @@ textarea {
 }
 
 .modal-head {
-  height: 44px;
-  padding: 0 14px 0 16px;
+  height: 46px;
+  padding: 0 14px 0 18px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1859,20 +1925,20 @@ textarea {
 }
 
 .modal-title {
-  font-size: 13.5px;
+  font-size: 15px;
   font-weight: 600;
   color: var(--text);
 }
 
 .modal-body {
-  padding: 14px 16px;
+  padding: 16px 18px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
 }
 
 .modal-foot {
-  padding: 10px 16px;
+  padding: 12px 18px;
   border-top: 1px solid var(--border);
   background: var(--sidebar);
   display: flex;
@@ -1890,6 +1956,6 @@ textarea {
 }
 
 @media (max-width: 760px) {
-  .sidebar { width: 220px; min-width: 220px; }
-  .right-drawer { width: 300px; min-width: 300px; }
+  .sidebar { width: 240px; min-width: 240px; }
+  .right-drawer { width: 310px; min-width: 310px; }
 }

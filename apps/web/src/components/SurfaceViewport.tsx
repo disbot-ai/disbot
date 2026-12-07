@@ -14,8 +14,8 @@ import { SurfaceAvatar } from "./AgentAvatar.js";
 /**
  * 3-state Surface visibility model:
  *   expanded  -> Orca split tab right beside the owning AI chat pane
- *   popover   -> Floating crisp Intent popover inside the owning AI chat pane
- *   hidden    -> Completely hidden from canvas (re-summon via Web / 软件 chip in tab bar)
+ *   popover   -> Freely draggable & resizable floating Web / CUA window inside the owning AI chat pane
+ *   hidden    -> Completely hidden from canvas (re-summon via Web / CUA chip or sidebar)
  */
 export type SurfaceViewState = "expanded" | "popover" | "hidden";
 
@@ -114,7 +114,7 @@ export function SurfaceLiveBody({
           <button
             type="button"
             className="icon-btn"
-            style={{ width: 24, height: 24 }}
+            style={{ width: 26, height: 26 }}
             onClick={() => onAction(binding.bindingId, { type: "back" })}
             title="后退"
           >
@@ -123,7 +123,7 @@ export function SurfaceLiveBody({
           <button
             type="button"
             className="icon-btn"
-            style={{ width: 24, height: 24 }}
+            style={{ width: 26, height: 26 }}
             onClick={() => onAction(binding.bindingId, { type: "reload" })}
             title="刷新"
           >
@@ -172,7 +172,7 @@ export function SurfaceLiveBody({
             <button
               type="button"
               className="btn btn-ghost btn-sm"
-              style={{ color: "#9c9b95", height: 22, padding: "0 6px" }}
+              style={{ color: "#9c9b95", height: 24, padding: "0 7px" }}
               onClick={() => onTerminalInput(binding.bindingId, "\x03")}
             >
               ^C
@@ -197,18 +197,18 @@ export function SurfaceLiveBody({
               />
             </div>
           ) : (
-            <div style={{ textAlign: "center", color: "#9c9b95", padding: 18, fontSize: 12.5 }}>
-              <div style={{ color: "#e6e5e0", fontWeight: 500, marginBottom: 4 }}>
+            <div style={{ textAlign: "center", color: "#9c9b95", padding: 18, fontSize: 13 }}>
+              <div style={{ color: "#e6e5e0", fontWeight: 500, marginBottom: 6 }}>
                 {binding.title}
               </div>
-              <div style={{ fontSize: 12 }}>
+              <div style={{ fontSize: 12.5 }}>
                 {binding.kind === "browser"
                   ? "正在连接已登录浏览器画面..."
                   : binding.kind === "phone"
                     ? "手机 Surface 槽位已就绪"
                     : binding.location === "remote"
                       ? "远程桌面 Surface 槽位已就绪"
-                      : "正在获取软件实时画面..."}
+                      : "正在获取 CUA 桌面软件实时画面..."}
               </div>
             </div>
           )}
@@ -218,20 +218,37 @@ export function SurfaceLiveBody({
   );
 }
 
+interface FloatingBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 interface IntentSurfacePopoverProps extends SurfaceLiveProps {
+  containerRef: React.RefObject<HTMLDivElement | null>;
+  stackIndex: number;
+  zIndex: number;
+  onBringToFront: () => void;
   onExpand: () => void;
   onHide: () => void;
 }
 
 /**
- * State 2: Floating Intent-styled popover inside its owning AI chat pane.
- * - `展开` -> State 1 (real Orca split tab beside the chat)
- * - `−`    -> State 3 (completely hidden from canvas; re-summon via Web / 软件 chip)
+ * State 2: Freely Draggable & Resizable Floating Web / CUA Window inside its owning AI chat pane.
+ * - Drag by title bar anywhere inside the chat pane (clamped safely inside pane bounds)
+ * - Resize freely from bottom-right corner handle
+ * - Click `展开` -> State 1 (real Orca split pane)
+ * - Click `−` -> State 3 (completely hidden; re-summon via Web / CUA chip or sidebar)
  */
 export function IntentSurfacePopover({
   binding,
   frame,
   terminalText,
+  containerRef,
+  stackIndex,
+  zIndex,
+  onBringToFront,
   onExpand,
   onHide,
   onSubscribe,
@@ -244,14 +261,135 @@ export function IntentSurfacePopover({
   const needsHuman = binding.controlOwner === "human";
   const label = binding.kind === "browser" ? "Web" : binding.title;
 
+  const [box, setBox] = useState<FloatingBox | null>(null);
+  const [interacting, setInteracting] = useState(false);
+
+  // Initialize cleanly at bottom-right above the composer (useEffect guarantees parent containerRef is attached!)
+  useEffect(() => {
+    const parent = containerRef.current;
+    if (!parent) return;
+
+    const placeOrClamp = () => {
+      const rect = parent.getBoundingClientRect();
+      if (rect.width < 100 || rect.height < 100) return;
+      setBox((cur) => {
+        if (!cur) {
+          const defaultW = Math.min(440, Math.max(300, rect.width - 36));
+          const defaultH = binding.orientation === "portrait" ? 390 : 320;
+          const pad = 16;
+          const composerReserve = 148;
+          const x = Math.max(pad, rect.width - defaultW - pad - stackIndex * 24);
+          const y = Math.max(pad, rect.height - defaultH - composerReserve - stackIndex * 24);
+          return { x, y, w: defaultW, h: defaultH };
+        }
+        const w = Math.min(cur.w, Math.max(280, rect.width - 16));
+        const h = Math.min(cur.h, Math.max(210, rect.height - 16));
+        const x = Math.max(8, Math.min(cur.x, Math.max(8, rect.width - w - 8)));
+        const y = Math.max(8, Math.min(cur.y, Math.max(8, rect.height - h - 8)));
+        return { x, y, w, h };
+      });
+    };
+
+    placeOrClamp();
+    const ro = new ResizeObserver(placeOrClamp);
+    ro.observe(parent);
+    return () => ro.disconnect();
+  }, [containerRef, binding.orientation, stackIndex]);
+
+  const startDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest("button")) return;
+    if (!box || !containerRef.current) return;
+    e.preventDefault();
+    onBringToFront();
+    setInteracting(true);
+    const parentRect = containerRef.current.getBoundingClientRect();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const orig = { ...box };
+
+    const onMove = (ev: PointerEvent) => {
+      const dx = ev.clientX - startX;
+      const dy = ev.clientY - startY;
+      const nextX = Math.max(8, Math.min(orig.x + dx, Math.max(8, parentRect.width - orig.w - 8)));
+      const nextY = Math.max(8, Math.min(orig.y + dy, Math.max(8, parentRect.height - orig.h - 8)));
+      setBox({ ...orig, x: nextX, y: nextY });
+    };
+
+    const onUp = () => {
+      setInteracting(false);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
+  const startResize = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!box || !containerRef.current) return;
+    e.preventDefault();
+    e.stopPropagation();
+    onBringToFront();
+    setInteracting(true);
+    const parentRect = containerRef.current.getBoundingClientRect();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const orig = { ...box };
+
+    const onMove = (ev: PointerEvent) => {
+      const dx = ev.clientX - startX;
+      const dy = ev.clientY - startY;
+      const maxW = Math.max(280, parentRect.width - orig.x - 8);
+      const maxH = Math.max(210, parentRect.height - orig.y - 8);
+      const nextW = Math.max(280, Math.min(orig.w + dx, maxW));
+      const nextH = Math.max(210, Math.min(orig.h + dy, maxH));
+      setBox({ ...orig, w: nextW, h: nextH });
+    };
+
+    const onUp = () => {
+      setInteracting(false);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
+  if (!box) return null;
+
   return (
-    <div className="intent-popover">
-      <div className="intent-popover-head">
-        <div className="intent-popover-title" title={`${binding.title} · ${binding.hostLabel}`}>
+    <div
+      className={`intent-popover ${interacting ? "interacting" : ""}`}
+      style={{
+        left: box.x,
+        top: box.y,
+        width: box.w,
+        height: box.h,
+        zIndex,
+      }}
+      onPointerDown={onBringToFront}
+    >
+      <div
+        className="intent-popover-head"
+        onPointerDown={startDrag}
+        title="按住标题栏自由拖动位置"
+      >
+        <div className="intent-popover-title">
+          <span className="drag-grip" aria-hidden="true">
+            <svg width="10" height="14" viewBox="0 0 10 14" fill="currentColor">
+              <circle cx="2.5" cy="3" r="1.1" />
+              <circle cx="7.5" cy="3" r="1.1" />
+              <circle cx="2.5" cy="7" r="1.1" />
+              <circle cx="7.5" cy="7" r="1.1" />
+              <circle cx="2.5" cy="11" r="1.1" />
+              <circle cx="7.5" cy="11" r="1.1" />
+            </svg>
+          </span>
           <SurfaceAvatar kind={binding.kind} tone={needsHuman ? "attention" : "active"} size="sm" />
           <span>{label}</span>
           {needsHuman && (
-            <span style={{ fontSize: 11, fontWeight: 500, color: "var(--attention)" }}>· 人工接管</span>
+            <span style={{ fontSize: 12, fontWeight: 500, color: "var(--attention)" }}>· 人工接管</span>
           )}
         </div>
 
@@ -260,7 +398,7 @@ export function IntentSurfacePopover({
             <button
               type="button"
               className="btn btn-primary btn-sm"
-              style={{ height: 22, padding: "0 8px", fontSize: 11.5 }}
+              style={{ height: 24, padding: "0 8px", fontSize: 12 }}
               onClick={() => onAction(binding.bindingId, { type: "resume_agent" })}
             >
               交还
@@ -269,11 +407,11 @@ export function IntentSurfacePopover({
             <button
               type="button"
               className="btn btn-ghost btn-sm"
-              style={{ height: 22, padding: "0 7px", fontSize: 11.5 }}
+              style={{ height: 24, padding: "0 7px", fontSize: 12 }}
               onClick={() =>
                 onAction(binding.bindingId, {
                   type: "handoff_to_human",
-                  reason: "用户在弹窗内主动接管",
+                  reason: "用户在浮窗内主动接管",
                 })
               }
             >
@@ -285,7 +423,7 @@ export function IntentSurfacePopover({
             <button
               type="button"
               className="icon-btn"
-              style={{ width: 22, height: 22, fontSize: 12 }}
+              style={{ width: 24, height: 24, fontSize: 13 }}
               onClick={() => onAction(binding.bindingId, { type: "focus_native" })}
               title="切到本机原生窗口"
             >
@@ -296,7 +434,7 @@ export function IntentSurfacePopover({
           <button
             type="button"
             className="btn btn-sm"
-            style={{ height: 22, padding: "0 8px", fontSize: 11.5 }}
+            style={{ height: 24, padding: "0 8px", fontSize: 12 }}
             onClick={onExpand}
             title="展开为分屏边栏"
           >
@@ -306,16 +444,16 @@ export function IntentSurfacePopover({
           <button
             type="button"
             className="icon-btn"
-            style={{ width: 22, height: 22, fontSize: 15 }}
+            style={{ width: 24, height: 24, fontSize: 16 }}
             onClick={onHide}
-            title="缩起隐藏（再次点击顶栏 Web / 软件可重新呼出）"
+            title="缩起隐藏（再次点击顶栏 Web / CUA 可重新呼出）"
           >
             −
           </button>
         </div>
       </div>
 
-      <div className={`intent-popover-body ${binding.orientation === "portrait" ? "portrait" : ""}`}>
+      <div className="intent-popover-body">
         <SurfaceLiveBody
           binding={binding}
           frame={frame}
@@ -328,13 +466,24 @@ export function IntentSurfacePopover({
           onTerminalInput={onTerminalInput}
           onAction={onAction}
         />
+
+        {/* Bottom-right resize grip */}
+        <div
+          className="float-resize-se"
+          onPointerDown={startResize}
+          title="拖拽调整浮窗大小"
+        >
+          <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+            <path d="M9 1L1 9M9 5L5 9" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+          </svg>
+        </div>
       </div>
     </div>
   );
 }
 
 const ADAPTER_SHORT_LABEL: Record<string, string> = {
-  "cua-desktop": "桌面 App",
+  "cua-desktop": "CUA 桌面",
   "cli-terminal": "终端 / SSH",
   "remote-desktop": "远程桌面",
   "phone-device": "手机",
@@ -365,7 +514,7 @@ export function SoftwareAttachModal({
 }: SoftwareAttachModalProps) {
   const softwareAdapters = adapters.filter((a) => a.kind !== "browser");
   const [selectedAdapter, setSelectedAdapter] = useState(
-    softwareAdapters[0]?.id ?? "cli-terminal",
+    softwareAdapters[0]?.id ?? "cua-desktop",
   );
   const [targets, setTargets] = useState<SurfaceTarget[]>([]);
   const [selectedTarget, setSelectedTarget] = useState("");
@@ -415,7 +564,7 @@ export function SoftwareAttachModal({
     <div className="modal-scrim" onClick={onClose}>
       <form className="modal-sheet" onClick={(e) => e.stopPropagation()} onSubmit={handleAttach}>
         <div className="modal-head">
-          <span className="modal-title">软件栏</span>
+          <span className="modal-title">CUA · 软件浮窗</span>
           <button type="button" className="icon-btn" onClick={onClose}>
             ✕
           </button>
@@ -424,7 +573,7 @@ export function SoftwareAttachModal({
         <div className="modal-body">
           {existingBindings.length > 0 && (
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              <span className="section-caption">当前会话已连接</span>
+              <span className="orca-sec-title" style={{ fontSize: 12.5 }}>当前会话已连接</span>
               <div
                 style={{
                   borderRadius: "var(--r-md)",
@@ -438,7 +587,7 @@ export function SoftwareAttachModal({
                     <div
                       key={b.bindingId}
                       style={{
-                        padding: "8px 10px",
+                        padding: "9px 12px",
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "space-between",
@@ -447,18 +596,18 @@ export function SoftwareAttachModal({
                         background: "var(--bg)",
                       }}
                     >
-                      <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 9, minWidth: 0 }}>
                         <SurfaceAvatar kind={b.kind} tone="active" size="sm" />
                         <div style={{ minWidth: 0 }}>
-                          <div style={{ fontSize: 12.5, fontWeight: 500, color: "var(--text)" }}>
+                          <div style={{ fontSize: 13.5, fontWeight: 500, color: "var(--text)" }}>
                             {b.title}
                           </div>
-                          <div style={{ fontSize: 11, color: "var(--text-3)", fontFamily: "var(--mono)" }}>
+                          <div style={{ fontSize: 12, color: "var(--text-3)", fontFamily: "var(--mono)" }}>
                             {b.hostLabel}
                           </div>
                         </div>
                       </div>
-                      <div style={{ display: "flex", gap: 4, flexShrink: 0 }}>
+                      <div style={{ display: "flex", gap: 5, flexShrink: 0 }}>
                         {st !== "popover" && (
                           <button
                             type="button"
@@ -468,7 +617,7 @@ export function SoftwareAttachModal({
                               onClose();
                             }}
                           >
-                            弹窗
+                            浮窗
                           </button>
                         )}
                         {st !== "expanded" && (
@@ -499,7 +648,7 @@ export function SoftwareAttachModal({
           )}
 
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            <span className="section-caption">类型</span>
+            <span className="orca-sec-title" style={{ fontSize: 12.5 }}>类型</span>
             <div className="intent-seg" style={{ width: "100%" }}>
               {softwareAdapters.map((a) => (
                 <button
@@ -516,10 +665,10 @@ export function SoftwareAttachModal({
           </div>
 
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            <span className="section-caption">目标</span>
+            <span className="orca-sec-title" style={{ fontSize: 12.5 }}>目标</span>
             <select
               className="intent-select"
-              style={{ width: "100%", maxWidth: "none", height: 32 }}
+              style={{ width: "100%", maxWidth: "none", height: 36 }}
               value={selectedTarget}
               onChange={(e) => setSelectedTarget(e.target.value)}
             >
@@ -532,10 +681,10 @@ export function SoftwareAttachModal({
           </div>
 
           {activeAdapter && !activeAdapter.installed && (
-            <div style={{ fontSize: 12, color: "var(--attention)" }}>{activeAdapter.installHint}</div>
+            <div style={{ fontSize: 13, color: "var(--attention)" }}>{activeAdapter.installHint}</div>
           )}
 
-          {error && <div style={{ fontSize: 12, color: "var(--danger)" }}>{error}</div>}
+          {error && <div style={{ fontSize: 13, color: "var(--danger)" }}>{error}</div>}
         </div>
 
         <div className="modal-foot">
@@ -547,7 +696,7 @@ export function SoftwareAttachModal({
             className="btn btn-primary btn-sm"
             disabled={loading || !selectedTarget}
           >
-            {loading ? "连接中..." : "以弹窗打开"}
+            {loading ? "连接中..." : "以浮窗打开"}
           </button>
         </div>
       </form>

@@ -155,16 +155,16 @@ export function SplitPaneWorkspace(props: SplitPaneWorkspaceProps) {
 
   const firstStyle = firstCollapsed
     ? isHorizontal
-      ? { flex: "0 0 46px" }
-      : { flex: "0 0 42px" }
+      ? { flex: "0 0 50px" }
+      : { flex: "0 0 46px" }
     : secondCollapsed
       ? { flex: "1 1 0%" }
       : { flex: `${node.ratio} 1 0%` };
 
   const secondStyle = secondCollapsed
     ? isHorizontal
-      ? { flex: "0 0 46px" }
-      : { flex: "0 0 42px" }
+      ? { flex: "0 0 50px" }
+      : { flex: "0 0 46px" }
     : firstCollapsed
       ? { flex: "1 1 0%" }
       : { flex: `${1 - node.ratio} 1 0%` };
@@ -224,7 +224,7 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
     return (
       <div
         className="chat-rail"
-        style={{ width: "100%", minWidth: 46 }}
+        style={{ width: "100%", minWidth: 50 }}
         onClick={() => props.onToggleLeafCollapse(leaf.id)}
         title={`点击展开：${label}`}
       >
@@ -250,7 +250,7 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
     if (relX > 0.72) setDropZone("right");
     else if (relX < 0.22) setDropZone("left");
     else if (relY > 0.72) setDropZone("bottom");
-    else if (relY < 0.22 && e.clientY - rect.top > 42) setDropZone("top");
+    else if (relY < 0.22 && e.clientY - rect.top > 46) setDropZone("top");
     else setDropZone("center");
   };
 
@@ -339,7 +339,7 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
           <button
             type="button"
             className="icon-btn"
-            style={{ width: 26, height: 26, fontSize: 15 }}
+            style={{ width: 28, height: 28, fontSize: 16 }}
             onClick={() => props.onOpenNewInLeaf(leaf.id)}
             title="在此栏新建会话标签"
           >
@@ -364,9 +364,9 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
                 type="button"
                 className={`surface-chip ${appVisible ? "active" : ""}`}
                 onClick={() => props.onClickSoftware(activeThread, leaf.id)}
-                title="软件栏（桌面 App / 终端 SSH / 远程桌面 / 手机）"
+                title="CUA 桌面软件 / 终端 SSH / 远程桌面 / 手机（浮窗 ↔ 分屏展开 ↔ 隐藏）"
               >
-                <span>软件{appSurfaces.length > 1 ? ` · ${appSurfaces.length}` : ""}</span>
+                <span>CUA{appSurfaces.length > 1 ? ` · ${appSurfaces.length}` : ""}</span>
               </button>
 
               {hasDiff && (
@@ -408,9 +408,9 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
               <button
                 type="button"
                 className="icon-btn"
-                style={{ fontSize: 15 }}
+                style={{ fontSize: 16 }}
                 onClick={() => props.onToggleLeafCollapse(leaf.id)}
-                title="缩起成 46px 竖轨"
+                title="缩起成 50px 竖轨"
               >
                 −
               </button>

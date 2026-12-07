@@ -119,7 +119,7 @@ function IntentPromptHubForm({
       />
 
       {err && (
-        <div style={{ padding: "0 18px 10px", color: "var(--danger)", fontSize: 12.5 }}>
+        <div style={{ padding: "0 18px 10px", color: "var(--danger)", fontSize: 13.5 }}>
           {err}
         </div>
       )}
@@ -129,7 +129,7 @@ function IntentPromptHubForm({
         <div className="hub-control-row">
           <div className="hub-control-group">
             {providers.length === 0 ? (
-              <span style={{ fontSize: 12, color: "var(--text-3)" }}>正在检测 Harness...</span>
+              <span style={{ fontSize: 13.5, color: "var(--text-3)" }}>正在检测 Harness...</span>
             ) : (
               <div className="intent-seg" role="radiogroup" aria-label="选择 Harness">
                 {providers.map((p) => (
@@ -142,10 +142,10 @@ function IntentPromptHubForm({
                     onClick={() => setProvider(p.id)}
                     title={p.installed ? p.version ?? p.label : p.installHint}
                   >
-                    <HarnessGlyph provider={p.id} size={12} />
+                    <HarnessGlyph provider={p.id} size={14} />
                     <span>{HARNESS_SHORT[p.id]}</span>
                     {!p.installed && (
-                      <span style={{ fontSize: 10, color: "var(--text-4)" }}>未装</span>
+                      <span style={{ fontSize: 11.5, color: "var(--text-4)" }}>未装</span>
                     )}
                   </button>
                 ))}
@@ -198,7 +198,7 @@ function IntentPromptHubForm({
         {/* Row 2: Working Directory (auto worktree) + Open target + Primary Emerald CTA */}
         <div className="hub-control-row">
           <label className="hub-dir-field" title="工作目录（自动创建独立 Git Worktree）">
-            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" style={{ color: "var(--text-3)", flexShrink: 0 }}>
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" style={{ color: "var(--text-3)", flexShrink: 0 }}>
               <path
                 d="M1.8 4.2C1.8 3.4 2.4 2.8 3.2 2.8H6.2L7.5 4.3H12.8C13.6 4.3 14.2 4.9 14.2 5.7V11.8C14.2 12.6 13.6 13.2 12.8 13.2H3.2C2.4 13.2 1.8 12.6 1.8 11.8V4.2Z"
                 stroke="currentColor"
@@ -221,7 +221,7 @@ function IntentPromptHubForm({
                 <button
                   type="button"
                   className={`intent-seg-item ${!splitRight ? "active" : ""}`}
-                  style={{ height: 22, padding: "0 8px", fontSize: 11.5 }}
+                  style={{ height: 26, padding: "0 10px", fontSize: 12.5 }}
                   onClick={() => setSplitRight(false)}
                 >
                   当前栏
@@ -229,7 +229,7 @@ function IntentPromptHubForm({
                 <button
                   type="button"
                   className={`intent-seg-item ${splitRight ? "active" : ""}`}
-                  style={{ height: 22, padding: "0 8px", fontSize: 11.5 }}
+                  style={{ height: 26, padding: "0 10px", fontSize: 12.5 }}
                   onClick={() => setSplitRight(true)}
                 >
                   右侧分屏
@@ -238,7 +238,7 @@ function IntentPromptHubForm({
             )}
 
             {defaultSplitDirection === "vertical" && (
-              <span style={{ fontSize: 11.5, color: "var(--text-3)" }}>下方分屏</span>
+              <span style={{ fontSize: 13, color: "var(--text-3)" }}>下方分屏</span>
             )}
 
             {onCancel && (
@@ -249,7 +249,7 @@ function IntentPromptHubForm({
 
             <button type="submit" className="btn btn-primary" disabled={busy}>
               <span>{busy ? "创建中..." : "开始会话"}</span>
-              <span style={{ opacity: 0.72, fontFamily: "var(--mono)", fontSize: 11 }}>⌘↵</span>
+              <span style={{ opacity: 0.72, fontFamily: "var(--mono)", fontSize: 12 }}>⌘↵</span>
             </button>
           </div>
         </div>
@@ -277,8 +277,8 @@ export function NewSessionPanel({
     <div className="prompt-hub-stage">
       <div className="prompt-hub-inner">
         <div className="prompt-hub-head">
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <DisbotLogoMark size={30} />
+          <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+            <DisbotLogoMark size={38} />
             <div>
               <h1 className="hub-title">新建工作区会话</h1>
               <p className="hub-sub">自动创建隔离 Git Worktree · 多 Harness 统一调度</p>

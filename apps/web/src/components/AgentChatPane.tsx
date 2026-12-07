@@ -148,7 +148,13 @@ export function AgentChatPane({
   const [turnModel, setTurnModel] = useState<string>("default");
   const [customModel, setCustomModel] = useState("");
   const [turnEffort, setTurnEffort] = useState<EffortLevel>("high");
+  const [zOrder, setZOrder] = useState<string[]>([]);
+  const paneRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+
+  const bringToFront = (bindingId: string) => {
+    setZOrder((prev) => [...prev.filter((id) => id !== bindingId), bindingId]);
+  };
 
   const providerInfo = providers.find((p) => p.id === thread.provider);
   const blocks = useMemo(() => foldEvents(events), [events]);
@@ -188,14 +194,17 @@ export function AgentChatPane({
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, position: "relative" }}>
+    <div
+      ref={paneRef}
+      style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, position: "relative" }}
+    >
       {approvals.length > 0 && (
         <div className="chat-approval-wrap">
           {approvals.map((ap) => (
             <div key={ap.id} className="approval-banner">
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <span className="agent-avatar agent-avatar-sm tone-attention" aria-hidden="true">!</span>
-                <strong style={{ fontSize: 13 }}>{ap.title}</strong>
+                <strong style={{ fontSize: 14.5 }}>{ap.title}</strong>
               </div>
               <pre>{ap.detail}</pre>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -281,8 +290,8 @@ export function AgentChatPane({
                       whiteSpace: "pre-wrap",
                       marginTop: 6,
                       color: "var(--text-2)",
-                      fontSize: 12.5,
-                      lineHeight: 1.65,
+                      fontSize: 13.5,
+                      lineHeight: 1.7,
                     }}
                   >
                     {b.text}
@@ -314,7 +323,7 @@ export function AgentChatPane({
                     <span
                       style={{
                         fontFamily: "var(--mono)",
-                        fontSize: 11,
+                        fontSize: 12,
                         flexShrink: 0,
                         color:
                           b.status === "ok"
@@ -336,7 +345,7 @@ export function AgentChatPane({
               <div
                 key={b.key}
                 style={{
-                  fontSize: 12.5,
+                  fontSize: 13.5,
                   color: b.level === "error" ? "var(--danger)" : "var(--text-3)",
                   padding: "6px 10px",
                   borderRadius: "var(--r-sm)",
@@ -350,7 +359,7 @@ export function AgentChatPane({
           })}
 
           {blocks.length > 0 && thread.status === "running" && (
-            <div style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 12.5, color: "var(--text-3)" }}>
+            <div style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 13.5, color: "var(--text-3)" }}>
               <AgentAvatar
                 provider={thread.provider}
                 isPersonal={thread.kind === "personal"}
@@ -365,25 +374,33 @@ export function AgentChatPane({
         </div>
       </div>
 
-      {/* State 2: Floating Intent popovers inside this owning AI chat pane */}
+      {/* State 2: Freely Draggable & Resizable Floating Web / CUA Windows */}
       {popoverSurfaces.length > 0 && (
-        <div className="popover-stack">
-          {popoverSurfaces.map((s) => (
-            <IntentSurfacePopover
-              key={s.bindingId}
-              binding={s}
-              frame={framesByBinding[s.bindingId] ?? null}
-              terminalText={terminalByBinding[s.bindingId] ?? ""}
-              onExpand={() => onExpandSurface(s.bindingId)}
-              onHide={() => onHideSurface(s.bindingId)}
-              onSubscribe={onSubscribeSurface}
-              onUnsubscribe={onUnsubscribeSurface}
-              onPointer={onSurfacePointer}
-              onKey={onSurfaceKey}
-              onTerminalInput={onSurfaceTerminalInput}
-              onAction={onSurfaceAction}
-            />
-          ))}
+        <div className="float-layer">
+          {popoverSurfaces.map((s, idx) => {
+            const zIdx = zOrder.indexOf(s.bindingId);
+            const zIndex = 20 + (zIdx === -1 ? idx : popoverSurfaces.length + zIdx + 1);
+            return (
+              <IntentSurfacePopover
+                key={s.bindingId}
+                binding={s}
+                frame={framesByBinding[s.bindingId] ?? null}
+                terminalText={terminalByBinding[s.bindingId] ?? ""}
+                containerRef={paneRef}
+                stackIndex={idx}
+                zIndex={zIndex}
+                onBringToFront={() => bringToFront(s.bindingId)}
+                onExpand={() => onExpandSurface(s.bindingId)}
+                onHide={() => onHideSurface(s.bindingId)}
+                onSubscribe={onSubscribeSurface}
+                onUnsubscribe={onUnsubscribeSurface}
+                onPointer={onSurfacePointer}
+                onKey={onSurfaceKey}
+                onTerminalInput={onSurfaceTerminalInput}
+                onAction={onSurfaceAction}
+              />
+            );
+          })}
         </div>
       )}
 
