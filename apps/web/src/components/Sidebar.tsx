@@ -43,6 +43,7 @@ interface SidebarProps {
   onModeChange: (m: SidebarMode) => void;
   onToggleTheme: () => void;
   onOpenPalette: () => void;
+  onGoHome: () => void;
   onOpenThread: (id: string, opts?: { addColumn?: boolean }) => void;
   onCreateThread: (req: CreateThreadRequest) => Promise<void>;
   onCloseMobile: () => void;
@@ -60,6 +61,7 @@ export function Sidebar({
   onModeChange,
   onToggleTheme,
   onOpenPalette,
+  onGoHome,
   onOpenThread,
   onCreateThread,
   onCloseMobile,
@@ -194,13 +196,18 @@ export function Sidebar({
   return (
     <aside className={`sidebar ${mobileOpen ? "mobile-open" : ""}`}>
       <div className="sidebar-top">
-        <div className="brand-mark">
-          <span className="brand-icon">P</span>
+        <div
+          className="brand-mark"
+          style={{ cursor: "pointer" }}
+          onClick={onGoHome}
+          title="回到 Pilot 路由启动舞台"
+        >
+          <span className="brand-orb">P</span>
           <span>Pilot</span>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 2 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
           <button className="icon-btn" onClick={onOpenPalette} title="命令面板 (⌘K)">
-            <span style={{ fontFamily: "var(--font-mono)", fontSize: 11 }}>⌘K</span>
+            <span style={{ fontFamily: "var(--font-mono)", fontSize: 12 }}>⌘K</span>
           </button>
           <button className="icon-btn" onClick={openApiSettings} title="通用 API / DeepSeek 设置">
             API
@@ -344,8 +351,8 @@ export function Sidebar({
           <span style={{ fontSize: 10, color: "var(--ink-3)" }}>0 telem</span>
         </div>
 
-        <button className="btn btn-pill" style={{ width: "100%" }} onClick={() => openNewModal()}>
-          + 新会话
+        <button className="btn btn-copper" style={{ width: "100%" }} onClick={() => openNewModal()}>
+          + 新建会话
         </button>
       </div>
 

@@ -3,10 +3,7 @@ import type {
   ApprovalDecision,
   ApprovalRequest,
   CreateThreadRequest,
-  EffortLevel,
   InlineReviewComment,
-  PermissionMode,
-  ProviderId,
   ProviderStatus,
   StoredEvent,
   SurfaceAdapterInfo,
@@ -22,6 +19,7 @@ import { api, PilotSocket } from "./api.js";
 import { AgentChatPane } from "./components/AgentChatPane.js";
 import { CommandPalette } from "./components/CommandPalette.js";
 import { DiffReviewPane } from "./components/DiffReviewPane.js";
+import { PilotStageHero } from "./components/PilotStageHero.js";
 import { Sidebar, type SidebarMode } from "./components/Sidebar.js";
 import { AttachSurfaceModal, SurfaceLiveBody } from "./components/SurfaceViewport.js";
 
@@ -56,19 +54,6 @@ export function App() {
   const [framesByBinding, setFramesByBinding] = useState<Record<string, SurfaceFrame>>({});
   const [terminalByBinding, setTerminalByBinding] = useState<Record<string, string>>({});
 
-  // Empty-stage quick launcher state
-  const [qProvider, setQProvider] = useState<ProviderId>("claude");
-  const [qModel, setQModel] = useState("default");
-  const [qCustomModel, setQCustomModel] = useState("");
-  const [qEffort, setQEffort] = useState<EffortLevel>("high");
-  const [qPerm, setQPerm] = useState<PermissionMode>("default");
-  const [qRepo, setQRepo] = useState("");
-  const [qTaskGroup, setQTaskGroup] = useState("");
-  const [qWorktree, setQWorktree] = useState(true);
-  const [qPrompt, setQPrompt] = useState("");
-  const [qBusy, setQBusy] = useState(false);
-  const [qErr, setQErr] = useState<string | null>(null);
-
   const socketRef = useRef<PilotSocket | null>(null);
 
   // Apply Ganbei Obsidian / Light theme token attribute on <html>
@@ -95,15 +80,8 @@ export function App() {
         setProviders(data.providers);
         setSurfaceAdapters(data.surfaces);
         setDefaultCwd(data.defaultCwd);
-        setQRepo(data.defaultCwd);
         setThreads(data.threads);
         setApprovals(data.pendingApprovals);
-        const firstInstalled = data.providers.find((p) => p.installed)?.id ?? "claude";
-        setQProvider(firstInstalled);
-        if (data.threads[0]) {
-          setOpenThreadIds([data.threads[0].id]);
-          setFocusedThreadId(data.threads[0].id);
-        }
       })
       .catch(() => {});
 
@@ -171,15 +149,6 @@ export function App() {
       }
     }
   }, [openThreadIds]);
-
-  // Sync quick launch model list
-  const qProviderInfo = providers.find((p) => p.id === qProvider);
-  useEffect(() => {
-    const def = qProviderInfo?.defaultModel ?? qProviderInfo?.models[0]?.id ?? "default";
-    setQModel(def);
-    const m = qProviderInfo?.models.find((x) => x.id === def);
-    if (m?.defaultEffort) setQEffort(m.defaultEffort);
-  }, [qProvider, qProviderInfo]);
 
   const subscribeSurface = useCallback((bindingId: string) => {
     socketRef.current?.send({ type: "surface.subscribe", bindingId });
@@ -266,10 +235,6 @@ export function App() {
     ? threads.find((t) => t.id === attachModalThreadId) ?? null
     : null;
 
-  const qModels = qProviderInfo?.models ?? [];
-  const qEfforts =
-    qModels.find((m) => m.id === qModel)?.supportedEfforts ?? ["low", "medium", "high", "max"];
-
   return (
     <div className="pilot-shell">
       <Sidebar
@@ -284,6 +249,11 @@ export function App() {
         onModeChange={setSidebarMode}
         onToggleTheme={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
         onOpenPalette={() => setShowPalette(true)}
+        onGoHome={() => {
+          setOpenThreadIds([]);
+          setExpandedView(null);
+          setFocusedThreadId(null);
+        }}
         onOpenThread={openThreadInStage}
         onCreateThread={handleCreateThread}
         onCloseMobile={() => setMobileMenuOpen(false)}
@@ -291,176 +261,12 @@ export function App() {
 
       <main className="main-stage">
         {openThreads.length === 0 ? (
-          <div className="empty-stage">
-            <form
-              className="launch-panel"
-              onSubmit={async (e) => {
-                e.preventDefault();
-                setQBusy(true);
-                setQErr(null);
-                try {
-                  const chosenModel = qModel === "__custom__" ? qCustomModel.trim() || undefined : qModel;
-                  await handleCreateThread({
-                    provider: qProvider,
-                    model: chosenModel,
-                    effort: qEffort,
-                    permissionMode: qPerm,
-                    repoRoot: qRepo.trim() || defaultCwd,
-                    taskGroup: qTaskGroup.trim() || undefined,
-                    createWorktree: qWorktree,
-                    initialPrompt: qPrompt.trim() || undefined,
-                  });
-                  setQPrompt("");
-                } catch (err) {
-                  setQErr(err instanceof Error ? err.message : String(err));
-                } finally {
-                  setQBusy(false);
-                }
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                <div>
-                  <strong style={{ fontSize: 16, letterSpacing: "-0.02em" }}>启动新的 AI 会话</strong>
-                  <div style={{ fontSize: 12, color: "var(--ink-2)", marginTop: 2 }}>
-                    每个 AI 聊天框可独立缩起，调用的浏览器 / SSH / 桌面 / 手机默认以框内小窗弹出，一键 ⤢ 展开大屏。
-                  </div>
-                </div>
-                <span className="tag tag-green">零遥测</span>
-              </div>
-
-              <div className="engine-grid">
-                {providers.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    className={`engine-tile ${qProvider === p.id ? "selected" : ""}`}
-                    onClick={() => setQProvider(p.id)}
-                  >
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                      <strong style={{ fontSize: 12.5 }}>{p.label}</strong>
-                      <span className={`dot ${p.installed ? "dot-green" : "dot-muted"}`} />
-                    </div>
-                    <span style={{ fontFamily: "var(--font-mono)", fontSize: 11, color: "var(--ink-2)" }}>
-                      {p.installed ? `${p.version || p.protocol} · ${p.models.length} models` : "未安装"}
-                    </span>
-                  </button>
-                ))}
-              </div>
-
-              <div className="field-row">
-                <div className="field" style={{ flex: 2 }}>
-                  <label>模型 (Model)</label>
-                  <select value={qModel} onChange={(e) => setQModel(e.target.value)}>
-                    {qModels.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.label}
-                      </option>
-                    ))}
-                    <option value="__custom__">自定义模型 ID...</option>
-                  </select>
-                </div>
-                <div className="field">
-                  <label>Effort</label>
-                  <select value={qEffort} onChange={(e) => setQEffort(e.target.value as EffortLevel)}>
-                    {qEfforts.map((ef) => (
-                      <option key={ef} value={ef}>
-                        {ef}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="field">
-                  <label>权限</label>
-                  <select value={qPerm} onChange={(e) => setQPerm(e.target.value as PermissionMode)}>
-                    <option value="default">询问</option>
-                    <option value="acceptEdits">自动改文件</option>
-                    <option value="plan">Plan</option>
-                    <option value="bypass">Auto</option>
-                  </select>
-                </div>
-              </div>
-
-              {qModel === "__custom__" && (
-                <div className="field">
-                  <label>自定义模型 ID</label>
-                  <input
-                    value={qCustomModel}
-                    onChange={(e) => setQCustomModel(e.target.value)}
-                    placeholder="deepseek-v4-pro / claude-opus-4-6 / gpt-5.6"
-                  />
-                </div>
-              )}
-
-              <div className="field-row">
-                <div className="field" style={{ flex: 2 }}>
-                  <label>代码目录</label>
-                  <input
-                    value={qRepo}
-                    onChange={(e) => setQRepo(e.target.value)}
-                    placeholder="/Users/you/project"
-                    required
-                  />
-                </div>
-                <div className="field">
-                  <label>任务组 (可选)</label>
-                  <input
-                    value={qTaskGroup}
-                    onChange={(e) => setQTaskGroup(e.target.value)}
-                    placeholder="如：登录态联调"
-                  />
-                </div>
-              </div>
-
-              <div className="field">
-                <label>首条指令 (可选)</label>
-                <textarea
-                  rows={3}
-                  value={qPrompt}
-                  onChange={(e) => setQPrompt(e.target.value)}
-                  placeholder="输入任务描述，或留空先打开聊天框..."
-                />
-              </div>
-
-              {qErr && <div className="tag tag-red">{qErr}</div>}
-
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--ink-2)" }}>
-                  <input
-                    type="checkbox"
-                    checked={qWorktree}
-                    onChange={(e) => setQWorktree(e.target.checked)}
-                  />
-                  隔离 Git Worktree
-                </label>
-                <button type="submit" className="btn btn-pill" disabled={qBusy}>
-                  {qBusy ? "启动中..." : "开始会话"}
-                </button>
-              </div>
-
-              <div
-                style={{
-                  borderTop: "1px solid var(--hairline)",
-                  paddingTop: 12,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  flexWrap: "wrap",
-                  gap: 6,
-                }}
-              >
-                <span style={{ fontFamily: "var(--font-mono)", fontSize: 11, color: "var(--ink-3)" }}>
-                  已就绪登录态 Surfaces
-                </span>
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                  {surfaceAdapters.map((s) => (
-                    <span key={s.id} className={`tag ${s.installed ? "tag-green" : ""}`}>
-                      {s.kind} · {s.location}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            </form>
-          </div>
+          <PilotStageHero
+            providers={providers}
+            surfaceAdapters={surfaceAdapters}
+            defaultCwd={defaultCwd}
+            onCreateThread={handleCreateThread}
+          />
         ) : (
           <>
             {openThreads.map((t) => (

@@ -344,14 +344,63 @@ export function AgentChatPane({
       ))}
 
       <div className="chat-body">
-        {blocks.length === 0 && (
-          <div style={{ margin: "auto 0", textAlign: "center", color: "var(--ink-2)", fontSize: 12.5 }}>
-            <div style={{ fontFamily: "var(--font-mono)", fontSize: 11.5, color: "var(--ink-3)", marginBottom: 6 }}>
-              {thread.cwd}
+        <div className="chat-stream">
+          {blocks.length === 0 && (
+            <div
+              style={{
+                margin: "auto 0",
+                padding: "36px 28px",
+                borderRadius: "var(--r-lg)",
+                border: "1px solid var(--hairline)",
+                background: "var(--card-grad)",
+                boxShadow: "var(--specular)",
+                textAlign: "center",
+                position: "relative",
+              }}
+            >
+              <span className="reticle tl" />
+              <span className="reticle tr" />
+              <span className="reticle bl" />
+              <span className="reticle br" />
+              <div style={{ display: "inline-flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
+                <span className="dot dot-green" />
+                <span className="tag tag-copper">{PROVIDER_SHORT[thread.provider]}</span>
+                {thread.branch && <span className="tag">{thread.branch}</span>}
+              </div>
+              <h2
+                style={{
+                  margin: "0 0 8px",
+                  fontSize: 26,
+                  fontWeight: 600,
+                  letterSpacing: "-0.025em",
+                  background: "var(--hero-grad)",
+                  WebkitBackgroundClip: "text",
+                  backgroundClip: "text",
+                  color: "transparent",
+                }}
+              >
+                {thread.title}
+              </h2>
+              <div
+                style={{
+                  fontFamily: "var(--font-mono)",
+                  fontSize: 12.5,
+                  color: "var(--ink-3)",
+                  marginBottom: 20,
+                }}
+              >
+                {thread.cwd}
+              </div>
+              <div style={{ display: "flex", justifyContent: "center", gap: 10, flexWrap: "wrap" }}>
+                <button className="btn btn-copper" onClick={onOpenAttachSurface}>
+                  + 挂载已登录浏览器 / SSH / App
+                </button>
+                <button className="btn" onClick={onExpandDiff}>
+                  查看 Git Diff
+                </button>
+              </div>
             </div>
-            发一条指令开始，或点右上角 <code>+ Surface</code> 在此聊天框内直接弹开浏览器 / SSH / App。
-          </div>
-        )}
+          )}
 
         {blocks.map((b) => {
           if (b.kind === "user") {
@@ -435,6 +484,7 @@ export function AgentChatPane({
         )}
 
         <div ref={bottomRef} />
+        </div>
       </div>
 
       {/* FORM 1: Inline Surface Popover Cards bound directly inside this AI chat column */}
@@ -459,101 +509,104 @@ export function AgentChatPane({
         </div>
       )}
 
-      <div className="composer">
-        <textarea
-          className="composer-box"
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-          placeholder={`给 ${PROVIDER_SHORT[thread.provider]} 下指令... (⌘↵ 发送)`}
-          onKeyDown={(e) => {
-            if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-              e.preventDefault();
-              void submitPrompt();
-            }
-          }}
-        />
-        {turnModel === "__custom__" && (
-          <input
-            value={customModel}
-            onChange={(e) => setCustomModel(e.target.value)}
-            placeholder="输入自定义模型 ID..."
-            style={{
-              height: 28,
-              padding: "0 9px",
-              borderRadius: 6,
-              border: "1px solid var(--hairline-strong)",
-              background: "var(--ground)",
-              fontFamily: "var(--font-mono)",
-              fontSize: 11.5,
+      <div className="composer-shell">
+        <div className="composer">
+          <textarea
+            className="composer-box"
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+            placeholder={`给 ${PROVIDER_SHORT[thread.provider]} 下指令... (⌘↵ 发送)`}
+            onKeyDown={(e) => {
+              if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                e.preventDefault();
+                void submitPrompt();
+              }
             }}
           />
-        )}
-        <div className="composer-bar">
-          <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
-            <select
-              className="mini-select"
-              value={turnModel}
-              onChange={(e) => setTurnModel(e.target.value)}
-              title="切换模型"
-            >
-              {threadModels.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.label}
-                </option>
-              ))}
-              {!threadModels.some((m) => m.id === turnModel) &&
-                turnModel !== "__custom__" &&
-                turnModel && <option value={turnModel}>{turnModel}</option>}
-              <option value="__custom__">自定义模型...</option>
-            </select>
+          {turnModel === "__custom__" && (
+            <input
+              value={customModel}
+              onChange={(e) => setCustomModel(e.target.value)}
+              placeholder="输入自定义模型 ID..."
+              style={{
+                height: 34,
+                padding: "0 12px",
+                borderRadius: 8,
+                border: "1px solid var(--copper-border)",
+                background: "var(--ground)",
+                fontFamily: "var(--font-mono)",
+                fontSize: 12.5,
+              }}
+            />
+          )}
+          <div className="composer-bar">
+            <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
+              <select
+                className="pill-select"
+                value={turnModel}
+                onChange={(e) => setTurnModel(e.target.value)}
+                title="切换模型"
+              >
+                {threadModels.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.label}
+                  </option>
+                ))}
+                {!threadModels.some((m) => m.id === turnModel) &&
+                  turnModel !== "__custom__" &&
+                  turnModel && <option value={turnModel}>{turnModel}</option>}
+                <option value="__custom__">自定义模型...</option>
+              </select>
 
-            <select
-              className="mini-select"
-              value={turnEffort}
-              onChange={(e) => setTurnEffort(e.target.value as EffortLevel)}
-              title="思考强度"
-            >
-              {efforts.map((ef) => (
-                <option key={ef} value={ef}>
-                  {ef}
-                </option>
-              ))}
-            </select>
+              <select
+                className="pill-select"
+                value={turnEffort}
+                onChange={(e) => setTurnEffort(e.target.value as EffortLevel)}
+                title="思考强度"
+              >
+                {efforts.map((ef) => (
+                  <option key={ef} value={ef}>
+                    {ef}
+                  </option>
+                ))}
+              </select>
 
-            <select
-              className="mini-select"
-              value={turnPerm}
-              onChange={(e) => setTurnPerm(e.target.value as PermissionMode)}
-              title="权限模式"
-            >
-              <option value="default">询问</option>
-              <option value="acceptEdits">自动改文件</option>
-              <option value="plan">Plan</option>
-              <option value="bypass">Auto</option>
-            </select>
-          </div>
+              <select
+                className="pill-select"
+                value={turnPerm}
+                onChange={(e) => setTurnPerm(e.target.value as PermissionMode)}
+                title="权限模式"
+              >
+                <option value="default">询问</option>
+                <option value="acceptEdits">自动改文件</option>
+                <option value="plan">Plan</option>
+                <option value="bypass">Auto</option>
+              </select>
+            </div>
 
-          <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
-            <button
-              className="icon-btn"
-              onClick={onDeleteThread}
-              title="永久删除会话并清理 Worktree"
-              style={{ color: "var(--ink-3)" }}
-            >
-              删
-            </button>
-            {thread.status === "running" && (
-              <button className="btn btn-xs" onClick={onInterrupt}>
-                停止
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <button
+                className="icon-btn"
+                onClick={onDeleteThread}
+                title="永久删除会话并清理 Worktree"
+                style={{ color: "var(--ink-3)" }}
+              >
+                删除
               </button>
-            )}
-            <button
-              className="btn btn-pill btn-xs"
-              disabled={!prompt.trim() || sending}
-              onClick={submitPrompt}
-            >
-              发送
-            </button>
+              {thread.status === "running" && (
+                <button className="btn btn-sm" onClick={onInterrupt}>
+                  停止
+                </button>
+              )}
+              <button
+                className="btn btn-copper btn-sm"
+                style={{ height: 34, padding: "0 18px" }}
+                disabled={!prompt.trim() || sending}
+                onClick={submitPrompt}
+              >
+                发送 →
+              </button>
+            </div>
           </div>
         </div>
       </div>

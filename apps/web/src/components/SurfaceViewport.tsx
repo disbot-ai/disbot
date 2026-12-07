@@ -425,22 +425,26 @@ export function AttachSurfaceModal({
 
         <div className="field">
           <label>打开形式</label>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
             <button
               type="button"
-              className={`engine-tile ${openMode === "inline" ? "selected" : ""}`}
+              className={`routing-node ${openMode === "inline" ? "selected" : ""}`}
               onClick={() => setOpenMode("inline")}
             >
-              <strong style={{ fontSize: 12 }}>聊天框内弹窗</strong>
-              <span style={{ fontSize: 11, color: "var(--ink-2)" }}>嵌入在对应 AI 聊天框里</span>
+              <div>
+                <div style={{ fontWeight: 600, fontSize: 13.5, color: "var(--ink)" }}>聊天框内弹窗</div>
+                <div style={{ fontSize: 12, color: "var(--ink-2)" }}>嵌入在对应 AI 聊天框里</div>
+              </div>
             </button>
             <button
               type="button"
-              className={`engine-tile ${openMode === "expanded" ? "selected" : ""}`}
+              className={`routing-node ${openMode === "expanded" ? "selected" : ""}`}
               onClick={() => setOpenMode("expanded")}
             >
-              <strong style={{ fontSize: 12 }}>大屏展开 ⤢</strong>
-              <span style={{ fontSize: 11, color: "var(--ink-2)" }}>铺开画布、聊天框缩到侧边</span>
+              <div>
+                <div style={{ fontWeight: 600, fontSize: 13.5, color: "var(--ink)" }}>大屏展开 ⤢</div>
+                <div style={{ fontSize: 12, color: "var(--ink-2)" }}>铺开画布、聊天框缩到侧边</div>
+              </div>
             </button>
           </div>
         </div>
