@@ -1,0 +1,21 @@
+{
+  "name": "pilot",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Local-first, zero-telemetry multi-agent coding control plane with unified logged-in surfaces.",
+  "scripts": {
+    "dev": "pnpm --parallel --filter @pilot/daemon --filter @pilot/web dev",
+    "dev:daemon": "pnpm --filter @pilot/daemon dev",
+    "dev:web": "pnpm --filter @pilot/web dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm --filter @pilot/daemon test"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": ["esbuild"]
+  }
+}
