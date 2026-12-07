@@ -5,11 +5,10 @@ import type {
   ProviderId,
   ProviderStatus,
 } from "@pilot/contracts";
-import { LiquidGlassSegmented } from "./LiquidGlassSegmented.js";
-import { VernierEffortScale } from "./VernierEffortScale.js";
+import { DisbotLogoMark, HarnessGlyph } from "./AgentAvatar.js";
 
 const HARNESS_SHORT: Record<ProviderId, string> = {
-  claude: "Claude Code",
+  claude: "Claude",
   codex: "Codex",
   antigravity: "Google",
   deepseek: "DeepSeek",
@@ -21,16 +20,24 @@ interface NewSessionFormProps {
   presetRepo?: string;
   showSplitOption?: boolean;
   defaultSplitDirection?: "horizontal" | "vertical";
+  framed?: boolean;
   onCreate: (req: CreateThreadRequest, opts: { splitRight: boolean }) => Promise<void>;
   onCancel?: () => void;
 }
 
-function NewSessionForm({
+/**
+ * Intent Prompt-First Hub:
+ * Instead of a generic 4-row SaaS admin form, write your intent directly at the top
+ * and configure the 4 exact parameters (Harness · Model · Effort · Directory) in one crisp
+ * architectural control rail directly below.
+ */
+function IntentPromptHubForm({
   providers,
   defaultCwd,
   presetRepo,
   showSplitOption = false,
   defaultSplitDirection,
+  framed = true,
   onCreate,
   onCancel,
 }: NewSessionFormProps) {
@@ -96,140 +103,161 @@ function NewSessionForm({
     }
   };
 
-  return (
-    <form className={onCancel ? undefined : "form-panel"} onSubmit={handleSubmit}>
-      {/* 1. Harness — WebGL2 Optical Liquid Glass Segmented Pill */}
-      <div className="form-row">
-        <span className="form-label">Harness</span>
-        {providers.length === 0 ? (
-          <span style={{ fontSize: 13.5, color: "var(--text-3)" }}>正在检测本地 Harness...</span>
-        ) : (
-          <LiquidGlassSegmented
-            ariaLabel="选择 Harness"
-            value={provider}
-            onChange={(next) => setProvider(next)}
-            options={providers.map((p) => ({
-              value: p.id,
-              label: HARNESS_SHORT[p.id],
-              subLabel: p.installed ? undefined : "未装",
-              title: p.installed ? p.version ?? p.label : p.installHint,
-            }))}
-          />
-        )}
-      </div>
+  const inner = (
+    <form className={framed ? "prompt-hub-box" : undefined} onSubmit={handleSubmit}>
+      <textarea
+        className="prompt-hub-textarea"
+        value={prompt}
+        onChange={(e) => setPrompt(e.target.value)}
+        placeholder="描述你要交给 Agent 完成的任务（可留空直接进入会话）..."
+        onKeyDown={(e) => {
+          if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+            e.preventDefault();
+            void handleSubmit(e);
+          }
+        }}
+      />
 
-      {/* 2. Model */}
-      <div className="form-row">
-        <span className="form-label">模型</span>
-        <div style={{ display: "flex", gap: 8, flex: 1, justifyContent: "flex-end", flexWrap: "wrap" }}>
-          <select
-            className="apple-select"
-            value={model}
-            onChange={(e) => setModel(e.target.value)}
-          >
-            {models.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.label}
-              </option>
-            ))}
-            <option value="__custom__">自定义模型 ID...</option>
-          </select>
-          {model === "__custom__" && (
-            <input
-              className="apple-input"
-              value={customModel}
-              onChange={(e) => setCustomModel(e.target.value)}
-              placeholder="输入模型 ID"
-            />
-          )}
+      {err && (
+        <div style={{ padding: "0 18px 10px", color: "var(--danger)", fontSize: 12.5 }}>
+          {err}
         </div>
-      </div>
+      )}
 
-      {/* 3. Effort — Precision Magnetic Vernier Scale */}
-      <div className="form-row">
-        <span className="form-label">Effort</span>
-        <VernierEffortScale
-          levels={efforts}
-          value={effort}
-          onChange={setEffort}
-        />
-      </div>
-
-      {/* 4. Working Directory (auto worktree) */}
-      <div className="form-row">
-        <span className="form-label">工作目录</span>
-        <input
-          className="apple-input"
-          value={repoRoot}
-          onChange={(e) => setRepoRoot(e.target.value)}
-          placeholder="/Users/you/project"
-          required
-        />
-      </div>
-
-      {/* Prompt + Submit */}
-      <div style={{ borderTop: "1px solid var(--hairline)" }}>
-        <textarea
-          className="prompt-area"
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-          placeholder="输入你想让它做的事（可留空直接进入聊天）..."
-          onKeyDown={(e) => {
-            if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-              e.preventDefault();
-              void handleSubmit(e);
-            }
-          }}
-        />
-        {err && (
-          <div style={{ padding: "0 22px 10px", color: "var(--danger)", fontSize: 13.5 }}>
-            {err}
-          </div>
-        )}
-        <div
-          style={{
-            padding: "12px 22px 16px",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 12,
-            flexWrap: "wrap",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <span style={{ fontSize: 13, color: "var(--text-3)" }}>
-              {defaultSplitDirection === "vertical"
-                ? "自动创建 Worktree · 在下方分屏打开"
-                : "自动创建独立 Worktree"}
-            </span>
-            {showSplitOption && defaultSplitDirection !== "vertical" && (
-              <LiquidGlassSegmented
-                size="sm"
-                ariaLabel="打开位置"
-                value={splitRight ? "split" : "tab"}
-                onChange={(v) => setSplitRight(v === "split")}
-                options={[
-                  { value: "tab", label: "当前栏标签" },
-                  { value: "split", label: "右侧分屏" },
-                ]}
-              />
+      <div className="prompt-hub-toolbar">
+        {/* Row 1: Harness + Model + Effort */}
+        <div className="hub-control-row">
+          <div className="hub-control-group">
+            {providers.length === 0 ? (
+              <span style={{ fontSize: 12, color: "var(--text-3)" }}>正在检测 Harness...</span>
+            ) : (
+              <div className="intent-seg" role="radiogroup" aria-label="选择 Harness">
+                {providers.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={provider === p.id}
+                    className={`intent-seg-item ${provider === p.id ? "active" : ""}`}
+                    onClick={() => setProvider(p.id)}
+                    title={p.installed ? p.version ?? p.label : p.installHint}
+                  >
+                    <HarnessGlyph provider={p.id} size={12} />
+                    <span>{HARNESS_SHORT[p.id]}</span>
+                    {!p.installed && (
+                      <span style={{ fontSize: 10, color: "var(--text-4)" }}>未装</span>
+                    )}
+                  </button>
+                ))}
+              </div>
             )}
           </div>
 
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <div className="hub-control-group">
+            <select
+              className="intent-select"
+              value={model}
+              onChange={(e) => setModel(e.target.value)}
+              title="选择模型"
+            >
+              {models.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.label}
+                </option>
+              ))}
+              <option value="__custom__">自定义模型 ID...</option>
+            </select>
+
+            <div className="effort-stepper" role="radiogroup" aria-label="选择 Effort">
+              {efforts.map((ef) => (
+                <button
+                  key={ef}
+                  type="button"
+                  role="radio"
+                  aria-checked={effort === ef}
+                  className={`effort-step ${effort === ef ? "active" : ""}`}
+                  onClick={() => setEffort(ef)}
+                >
+                  {ef === "medium" ? "med" : ef}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {model === "__custom__" && (
+          <input
+            className="intent-input"
+            style={{ width: "100%" }}
+            value={customModel}
+            onChange={(e) => setCustomModel(e.target.value)}
+            placeholder="输入自定义模型 ID..."
+          />
+        )}
+
+        {/* Row 2: Working Directory (auto worktree) + Open target + Primary Emerald CTA */}
+        <div className="hub-control-row">
+          <label className="hub-dir-field" title="工作目录（自动创建独立 Git Worktree）">
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" style={{ color: "var(--text-3)", flexShrink: 0 }}>
+              <path
+                d="M1.8 4.2C1.8 3.4 2.4 2.8 3.2 2.8H6.2L7.5 4.3H12.8C13.6 4.3 14.2 4.9 14.2 5.7V11.8C14.2 12.6 13.6 13.2 12.8 13.2H3.2C2.4 13.2 1.8 12.6 1.8 11.8V4.2Z"
+                stroke="currentColor"
+                strokeWidth="1.3"
+                strokeLinejoin="round"
+              />
+            </svg>
+            <input
+              value={repoRoot}
+              onChange={(e) => setRepoRoot(e.target.value)}
+              placeholder="/Users/you/project"
+              required
+            />
+            <span className="wt-tag">worktree</span>
+          </label>
+
+          <div className="hub-control-group">
+            {showSplitOption && defaultSplitDirection !== "vertical" && (
+              <div className="intent-seg">
+                <button
+                  type="button"
+                  className={`intent-seg-item ${!splitRight ? "active" : ""}`}
+                  style={{ height: 22, padding: "0 8px", fontSize: 11.5 }}
+                  onClick={() => setSplitRight(false)}
+                >
+                  当前栏
+                </button>
+                <button
+                  type="button"
+                  className={`intent-seg-item ${splitRight ? "active" : ""}`}
+                  style={{ height: 22, padding: "0 8px", fontSize: 11.5 }}
+                  onClick={() => setSplitRight(true)}
+                >
+                  右侧分屏
+                </button>
+              </div>
+            )}
+
+            {defaultSplitDirection === "vertical" && (
+              <span style={{ fontSize: 11.5, color: "var(--text-3)" }}>下方分屏</span>
+            )}
+
             {onCancel && (
               <button type="button" className="btn btn-sm" onClick={onCancel}>
                 取消
               </button>
             )}
+
             <button type="submit" className="btn btn-primary" disabled={busy}>
-              {busy ? "创建中..." : "开始会话"}
+              <span>{busy ? "创建中..." : "开始会话"}</span>
+              <span style={{ opacity: 0.72, fontFamily: "var(--mono)", fontSize: 11 }}>⌘↵</span>
             </button>
           </div>
         </div>
       </div>
     </form>
   );
+
+  return framed ? <div className="intent-hatch-frame">{inner}</div> : inner;
 }
 
 interface NewSessionPanelProps {
@@ -239,9 +267,6 @@ interface NewSessionPanelProps {
   onCreate: (req: CreateThreadRequest, opts: { splitRight: boolean }) => Promise<void>;
 }
 
-/**
- * Empty-stage centered New Session view (when no tabs are open yet).
- */
 export function NewSessionPanel({
   providers,
   defaultCwd,
@@ -249,16 +274,24 @@ export function NewSessionPanel({
   onCreate,
 }: NewSessionPanelProps) {
   return (
-    <div className="centered-view">
-      <div className="centered-inner">
-        <div>
-          <h1 className="apple-h1">新会话</h1>
-          <p className="apple-sub">选择 Harness、模型、Effort 与工作目录，将自动为你生成隔离 Worktree。</p>
+    <div className="prompt-hub-stage">
+      <div className="prompt-hub-inner">
+        <div className="prompt-hub-head">
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <DisbotLogoMark size={30} />
+            <div>
+              <h1 className="hub-title">新建工作区会话</h1>
+              <p className="hub-sub">自动创建隔离 Git Worktree · 多 Harness 统一调度</p>
+            </div>
+          </div>
+          <span className="kbd-hint">⌘↵ 启动</span>
         </div>
-        <NewSessionForm
+
+        <IntentPromptHubForm
           providers={providers}
           defaultCwd={defaultCwd}
           presetRepo={presetRepo}
+          framed
           onCreate={onCreate}
         />
       </div>
@@ -271,10 +304,6 @@ interface NewSessionModalProps extends NewSessionPanelProps {
   onClose: () => void;
 }
 
-/**
- * Orca-style Apple Liquid Glass Modal Sheet for creating a new worktree session
- * without disturbing your open split panes.
- */
 export function NewSessionModal({
   providers,
   defaultCwd,
@@ -287,21 +316,22 @@ export function NewSessionModal({
     <div className="modal-scrim" onClick={onClose}>
       <div
         className="modal-sheet"
-        style={{ maxWidth: 660 }}
+        style={{ maxWidth: 680 }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-head">
-          <span className="modal-title">新会话</span>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
+          <span className="modal-title">新建工作区会话</span>
+          <button type="button" className="icon-btn" onClick={onClose}>
             ✕
           </button>
         </div>
-        <NewSessionForm
+        <IntentPromptHubForm
           providers={providers}
           defaultCwd={defaultCwd}
           presetRepo={presetRepo}
           defaultSplitDirection={defaultSplitDirection}
           showSplitOption
+          framed={false}
           onCreate={async (req, opts) => {
             await onCreate(req, opts);
             onClose();

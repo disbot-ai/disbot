@@ -12,8 +12,8 @@ import type {
   SurfacePointerEvent,
   Thread,
 } from "@pilot/contracts";
-import { OpticalPresenceDial } from "./OpticalPresenceDial.js";
-import { GlassSurfacePopover, type SurfaceViewState } from "./SurfaceViewport.js";
+import { AgentAvatar, threadAvatarTone } from "./AgentAvatar.js";
+import { IntentSurfacePopover, type SurfaceViewState } from "./SurfaceViewport.js";
 
 const HARNESS_LABEL: Record<ProviderId, string> = {
   claude: "Claude",
@@ -123,13 +123,6 @@ interface AgentChatPaneProps {
   onSurfaceAction: (bindingId: string, action: SurfaceDeviceAction) => void;
 }
 
-/**
- * Component 3: Orca-inspired AI Chat Body inside a unified tab-group pane.
- * - No duplicated header (tab bar owns title, Web, 软件, Diff, split, collapse).
- * - Calm hairline thinking disclosure & 1-line collapsible tool rows.
- * - Floating Apple Liquid Glass popovers for State-2 Web/Software surfaces.
- * - Clean solid-white composer with Model, Effort, and circular Apple ↑ send button.
- */
 export function AgentChatPane({
   thread,
   events,
@@ -199,13 +192,13 @@ export function AgentChatPane({
       {approvals.length > 0 && (
         <div className="chat-approval-wrap">
           {approvals.map((ap) => (
-            <div key={ap.id} className="approval-sheet">
+            <div key={ap.id} className="approval-banner">
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <span className="status-dot dot-heat" />
-                <strong style={{ fontSize: 14.5 }}>{ap.title}</strong>
+                <span className="agent-avatar agent-avatar-sm tone-attention" aria-hidden="true">!</span>
+                <strong style={{ fontSize: 13 }}>{ap.title}</strong>
               </div>
               <pre>{ap.detail}</pre>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                 {ap.kind === "surface_handoff" ? (
                   <button
                     type="button"
@@ -249,11 +242,16 @@ export function AgentChatPane({
         <div className="chat-stream">
           {blocks.length === 0 && (
             <div className="chat-empty">
-              <OpticalPresenceDial running={thread.status === "running"} size={66} />
+              <AgentAvatar
+                provider={thread.provider}
+                isPersonal={thread.kind === "personal"}
+                tone={threadAvatarTone(thread)}
+                size="lg"
+              />
               <h2 className="chat-empty-title">{thread.title}</h2>
               <p className="chat-empty-sub">
                 {thread.kind === "personal"
-                  ? `常驻个人 Agent · ${HARNESS_LABEL[thread.provider]}，可随时通过顶栏 Web / 软件协同。`
+                  ? `${HARNESS_LABEL[thread.provider]} · 常驻个人 Agent`
                   : `${HARNESS_LABEL[thread.provider]}${thread.branch ? ` · ${thread.branch}` : ""} · ${thread.cwd}`}
               </p>
             </div>
@@ -281,10 +279,10 @@ export function AgentChatPane({
                   <div
                     style={{
                       whiteSpace: "pre-wrap",
-                      marginTop: 8,
+                      marginTop: 6,
                       color: "var(--text-2)",
-                      fontSize: 13.5,
-                      lineHeight: 1.7,
+                      fontSize: 12.5,
+                      lineHeight: 1.65,
                     }}
                   >
                     {b.text}
@@ -298,13 +296,15 @@ export function AgentChatPane({
                   <summary>
                     <span className="tool-line-left">
                       <span
-                        className={`status-dot ${
+                        className={`agent-avatar agent-avatar-sm ${
                           b.status === "ok"
-                            ? "dot-live"
+                            ? "tone-completed"
                             : b.status === "failed"
-                              ? "dot-heat"
-                              : "dot-accent"
+                              ? "tone-failed"
+                              : "tone-active"
                         }`}
+                        style={{ width: 12, height: 12, borderRadius: 3 }}
+                        aria-hidden="true"
                       />
                       <strong>{b.name}</strong>
                       {b.inputSummary && (
@@ -313,17 +313,18 @@ export function AgentChatPane({
                     </span>
                     <span
                       style={{
-                        fontSize: 12,
+                        fontFamily: "var(--mono)",
+                        fontSize: 11,
                         flexShrink: 0,
                         color:
                           b.status === "ok"
                             ? "var(--text-3)"
                             : b.status === "failed"
                               ? "var(--danger)"
-                              : "var(--accent)",
+                              : "var(--primary)",
                       }}
                     >
-                      {b.status === "running" ? "运行中" : b.status === "ok" ? "完成" : "失败"}
+                      {b.status === "running" ? "running" : b.status === "ok" ? "ok" : "error"}
                     </span>
                   </summary>
                   {b.inputSummary && <pre className="tool-panel-body">{b.inputSummary}</pre>}
@@ -335,10 +336,10 @@ export function AgentChatPane({
               <div
                 key={b.key}
                 style={{
-                  fontSize: 13.5,
+                  fontSize: 12.5,
                   color: b.level === "error" ? "var(--danger)" : "var(--text-3)",
-                  padding: "6px 12px",
-                  borderRadius: "var(--r-thumb)",
+                  padding: "6px 10px",
+                  borderRadius: "var(--r-sm)",
                   background: b.level === "error" ? "var(--danger-bg)" : "transparent",
                   whiteSpace: "pre-wrap",
                 }}
@@ -349,20 +350,14 @@ export function AgentChatPane({
           })}
 
           {blocks.length > 0 && thread.status === "running" && (
-            <div
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 10,
-                fontSize: 13.5,
-                color: "var(--text-3)",
-                paddingTop: 4,
-              }}
-            >
-              <div style={{ width: 26, height: 26, flexShrink: 0 }}>
-                <OpticalPresenceDial running size={26} />
-              </div>
-              <span>思考与执行中...</span>
+            <div style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 12.5, color: "var(--text-3)" }}>
+              <AgentAvatar
+                provider={thread.provider}
+                isPersonal={thread.kind === "personal"}
+                tone="active"
+                size="sm"
+              />
+              <span>执行中...</span>
             </div>
           )}
 
@@ -370,11 +365,11 @@ export function AgentChatPane({
         </div>
       </div>
 
-      {/* State 2: Floating Apple Liquid Glass Popovers inside this AI chat pane */}
+      {/* State 2: Floating Intent popovers inside this owning AI chat pane */}
       {popoverSurfaces.length > 0 && (
-        <div className="glass-popover-stack">
+        <div className="popover-stack">
           {popoverSurfaces.map((s) => (
-            <GlassSurfacePopover
+            <IntentSurfacePopover
               key={s.bindingId}
               binding={s}
               frame={framesByBinding[s.bindingId] ?? null}
@@ -392,7 +387,7 @@ export function AgentChatPane({
         </div>
       )}
 
-      {/* Orca-clean floating solid-white composer: Model · Effort · Circular ↑ Send */}
+      {/* Architectural Intent Composer */}
       <div className="composer-wrap">
         <div className="composer-panel">
           <textarea
@@ -409,19 +404,21 @@ export function AgentChatPane({
           />
 
           {turnModel === "__custom__" && (
-            <input
-              className="apple-input"
-              style={{ height: 36 }}
-              value={customModel}
-              onChange={(e) => setCustomModel(e.target.value)}
-              placeholder="输入自定义模型 ID..."
-            />
+            <div style={{ padding: "0 12px 8px" }}>
+              <input
+                className="intent-input"
+                style={{ width: "100%" }}
+                value={customModel}
+                onChange={(e) => setCustomModel(e.target.value)}
+                placeholder="输入自定义模型 ID..."
+              />
+            </div>
           )}
 
           <div className="composer-footer">
-            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
               <select
-                className="composer-select"
+                className="intent-select"
                 value={turnModel}
                 onChange={(e) => setTurnModel(e.target.value)}
                 title="切换模型"
@@ -437,25 +434,27 @@ export function AgentChatPane({
                 <option value="__custom__">自定义模型...</option>
               </select>
 
-              <select
-                className="composer-select"
-                value={turnEffort}
-                onChange={(e) => setTurnEffort(e.target.value as EffortLevel)}
-                title="Effort"
-              >
+              <div className="effort-stepper" role="radiogroup" aria-label="Effort">
                 {efforts.map((ef) => (
-                  <option key={ef} value={ef}>
-                    {ef}
-                  </option>
+                  <button
+                    key={ef}
+                    type="button"
+                    role="radio"
+                    aria-checked={turnEffort === ef}
+                    className={`effort-step ${turnEffort === ef ? "active" : ""}`}
+                    onClick={() => setTurnEffort(ef)}
+                  >
+                    {ef === "medium" ? "med" : ef}
+                  </button>
                 ))}
-              </select>
+              </div>
             </div>
 
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
               {thread.status === "running" && (
                 <button
                   type="button"
-                  className="composer-stop-circle"
+                  className="composer-stop-btn"
                   onClick={onInterrupt}
                   title="停止生成"
                 >
@@ -464,7 +463,7 @@ export function AgentChatPane({
               )}
               <button
                 type="button"
-                className="composer-send-circle"
+                className="composer-send-btn"
                 disabled={!prompt.trim() || sending}
                 onClick={submitPrompt}
                 title="发送 (⌘↵)"

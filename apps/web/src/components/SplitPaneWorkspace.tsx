@@ -15,33 +15,46 @@ import type {
   WorkspaceDiff,
 } from "@pilot/contracts";
 import type { DropZone, LayoutNode, LeafPane, TabItem } from "../layoutTree.js";
+import { AgentAvatar, SurfaceAvatar, threadAvatarTone } from "./AgentAvatar.js";
 import { AgentChatPane } from "./AgentChatPane.js";
 import { DiffReviewPane } from "./DiffReviewPane.js";
 import { SurfaceLiveBody, type SurfaceViewState } from "./SurfaceViewport.js";
 
-function threadDotClass(t: Thread | undefined): string {
-  if (!t) return "dot-idle";
-  if (t.attentionBucket === "needs_attention") return "dot-heat";
-  if (t.attentionBucket === "running") return "dot-live";
-  if (t.attentionBucket === "ready_for_review") return "dot-accent";
-  return "dot-idle";
-}
-
-function getTabLabel(
-  tab: TabItem,
-  threadsById: Map<string, Thread>,
-): { label: string; dot: string } {
+function renderTabIcon(tab: TabItem, threadsById: Map<string, Thread>) {
   const thread = threadsById.get(tab.threadId);
   if (tab.kind === "chat") {
-    return { label: thread?.title ?? "会话", dot: threadDotClass(thread) };
+    return (
+      <AgentAvatar
+        provider={thread?.provider ?? "claude"}
+        isPersonal={thread?.kind === "personal"}
+        tone={threadAvatarTone(thread)}
+        size="sm"
+      />
+    );
   }
   if (tab.kind === "diff") {
-    return { label: `Diff · ${thread?.title ?? ""}`, dot: "dot-accent" };
+    return (
+      <span className="agent-avatar agent-avatar-sm tone-completed" aria-hidden="true">
+        ±
+      </span>
+    );
   }
   const binding = thread?.surfaces.find((s) => s.bindingId === tab.bindingId);
-  const label = binding ? (binding.kind === "browser" ? "Web 栏" : binding.title) : "Surface";
-  const dot = binding?.controlOwner === "human" ? "dot-heat" : "dot-live";
-  return { label, dot };
+  return (
+    <SurfaceAvatar
+      kind={binding?.kind ?? "browser"}
+      tone={binding?.controlOwner === "human" ? "attention" : "active"}
+      size="sm"
+    />
+  );
+}
+
+function getTabLabel(tab: TabItem, threadsById: Map<string, Thread>): string {
+  const thread = threadsById.get(tab.threadId);
+  if (tab.kind === "chat") return thread?.title ?? "会话";
+  if (tab.kind === "diff") return `Diff · ${thread?.title ?? ""}`;
+  const binding = thread?.surfaces.find((s) => s.bindingId === tab.bindingId);
+  return binding ? (binding.kind === "browser" ? "Web 栏" : binding.title) : "Surface";
 }
 
 export interface SplitPaneWorkspaceProps {
@@ -100,12 +113,6 @@ export interface SplitPaneWorkspaceProps {
   onSurfaceAction: (bindingId: string, action: SurfaceDeviceAction) => void;
 }
 
-/**
- * Recursive Orca Split-Pane & Tab-Group Renderer:
- * - Horizontal & vertical nested splits with draggable resize dividers
- * - Drag any tab onto another pane's center (move) or edge (split left/right/top/bottom!)
- * - Unified 46px Apple Liquid Glass tab bar with Web, 软件, conditional Diff, Split, & Collapse
- */
 export function SplitPaneWorkspace(props: SplitPaneWorkspaceProps) {
   const { node } = props;
   const splitRef = useRef<HTMLDivElement>(null);
@@ -148,16 +155,16 @@ export function SplitPaneWorkspace(props: SplitPaneWorkspaceProps) {
 
   const firstStyle = firstCollapsed
     ? isHorizontal
-      ? { flex: "0 0 52px" }
-      : { flex: "0 0 46px" }
+      ? { flex: "0 0 46px" }
+      : { flex: "0 0 42px" }
     : secondCollapsed
       ? { flex: "1 1 0%" }
       : { flex: `${node.ratio} 1 0%` };
 
   const secondStyle = secondCollapsed
     ? isHorizontal
-      ? { flex: "0 0 52px" }
-      : { flex: "0 0 46px" }
+      ? { flex: "0 0 46px" }
+      : { flex: "0 0 42px" }
     : firstCollapsed
       ? { flex: "1 1 0%" }
       : { flex: `${1 - node.ratio} 1 0%` };
@@ -209,24 +216,21 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
       ? activeThread?.surfaces.find((s) => s.bindingId === activeTab.bindingId)
       : undefined;
 
-  // Collapsed 52px vertical rail
   if (leaf.collapsed) {
-    const info = activeTab
-      ? getTabLabel(activeTab, threadsById)
-      : { label: "已折叠", dot: "dot-idle" };
+    const label = activeTab ? getTabLabel(activeTab, threadsById) : "已折叠";
     const leafApprovalCount = activeThread
       ? approvals.filter((a) => a.threadId === activeThread.id && a.status === "pending").length
       : 0;
     return (
       <div
         className="chat-rail"
-        style={{ width: "100%", minWidth: 52 }}
+        style={{ width: "100%", minWidth: 46 }}
         onClick={() => props.onToggleLeafCollapse(leaf.id)}
-        title={`点击展开：${info.label}`}
+        title={`点击展开：${label}`}
       >
-        <span className={`status-dot ${info.dot}`} />
-        <span className="chat-rail-title">{info.label}</span>
-        {leafApprovalCount > 0 && <span className="count-badge">{leafApprovalCount}</span>}
+        {activeTab && renderTabIcon(activeTab, threadsById)}
+        <span className="chat-rail-title">{label}</span>
+        {leafApprovalCount > 0 && <span className="count-pill">{leafApprovalCount}</span>}
       </div>
     );
   }
@@ -246,7 +250,7 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
     if (relX > 0.72) setDropZone("right");
     else if (relX < 0.22) setDropZone("left");
     else if (relY > 0.72) setDropZone("bottom");
-    else if (relY < 0.22 && e.clientY - rect.top > 46) setDropZone("top");
+    else if (relY < 0.22 && e.clientY - rect.top > 42) setDropZone("top");
     else setDropZone("center");
   };
 
@@ -259,7 +263,6 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
     setDropZone(null);
   };
 
-  // Surface indicator state for active chat tab
   const browserSurfaces = activeThread?.surfaces.filter((s) => s.kind === "browser") ?? [];
   const appSurfaces = activeThread?.surfaces.filter((s) => s.kind !== "browser") ?? [];
   const webVisible = browserSurfaces.some(
@@ -283,17 +286,17 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
       }}
       onDrop={handleDrop}
     >
-      {/* Unified 46px Orca Apple Liquid Glass Tab Bar */}
+      {/* Flush 42px Orca × Intent Architectural Tab Bar */}
       <header className="pane-tabbar">
         {showSidebarExpand && (
           <button
             type="button"
-            className="icon-toggle"
+            className="icon-btn"
             onClick={props.onToggleSidebar}
             title="展开左侧边栏"
           >
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <rect x="1.75" y="2.5" width="12.5" height="11" rx="2.5" stroke="currentColor" strokeWidth="1.35" />
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <rect x="1.75" y="2.5" width="12.5" height="11" rx="2" stroke="currentColor" strokeWidth="1.35" />
               <path d="M5.75 2.75V13.25" stroke="currentColor" strokeWidth="1.35" />
             </svg>
           </button>
@@ -301,7 +304,7 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
 
         <div className="pane-tabs-scroll">
           {leaf.tabs.map((tab) => {
-            const info = getTabLabel(tab, threadsById);
+            const label = getTabLabel(tab, threadsById);
             const active = activeTab?.id === tab.id;
             return (
               <div
@@ -314,10 +317,10 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
                 onDragEnd={() => setDropZone(null)}
                 className={`pane-tab ${active ? "active" : ""}`}
                 onClick={() => props.onSelectTab(leaf.id, tab.id)}
-                title={`${info.label}（可拖拽到边缘分屏）`}
+                title={`${label}（可拖拽到边缘分屏）`}
               >
-                <span className={`status-dot ${info.dot}`} />
-                <span className="pane-tab-label">{info.label}</span>
+                {renderTabIcon(tab, threadsById)}
+                <span className="pane-tab-label">{label}</span>
                 <button
                   type="button"
                   className="pane-tab-close"
@@ -335,8 +338,8 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
 
           <button
             type="button"
-            className="icon-toggle"
-            style={{ width: 28, height: 28, fontSize: 16 }}
+            className="icon-btn"
+            style={{ width: 26, height: 26, fontSize: 15 }}
             onClick={() => props.onOpenNewInLeaf(leaf.id)}
             title="在此栏新建会话标签"
           >
@@ -349,69 +352,65 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
             <>
               <button
                 type="button"
-                className={`surface-trigger ${webVisible ? "active" : ""}`}
-                style={{ minHeight: 30, padding: "0 11px", fontSize: 12.5 }}
+                className={`surface-chip ${webVisible ? "active" : ""}`}
                 onClick={() => props.onClickWeb(activeThread, leaf.id)}
                 disabled={Boolean(webAttachingByThread[activeThread.id])}
                 title="Web 栏（弹窗 ↔ 分屏展开 ↔ 隐藏）"
               >
-                {browserSurfaces.length > 0 && <span className="status-dot dot-live" />}
-                {webAttachingByThread[activeThread.id] ? "连接中..." : "Web"}
+                <span>{webAttachingByThread[activeThread.id] ? "连接中..." : "Web"}</span>
               </button>
 
               <button
                 type="button"
-                className={`surface-trigger ${appVisible ? "active" : ""}`}
-                style={{ minHeight: 30, padding: "0 11px", fontSize: 12.5 }}
+                className={`surface-chip ${appVisible ? "active" : ""}`}
                 onClick={() => props.onClickSoftware(activeThread, leaf.id)}
                 title="软件栏（桌面 App / 终端 SSH / 远程桌面 / 手机）"
               >
-                {appSurfaces.length > 0 && <span className="status-dot dot-live" />}
-                软件{appSurfaces.length > 1 ? ` · ${appSurfaces.length}` : ""}
+                <span>软件{appSurfaces.length > 1 ? ` · ${appSurfaces.length}` : ""}</span>
               </button>
 
               {hasDiff && (
                 <button
                   type="button"
-                  className="surface-trigger"
-                  style={{ minHeight: 30, padding: "0 11px", fontSize: 12.5 }}
+                  className="surface-chip"
                   onClick={() => props.onOpenDiffInDrawer(activeThread.id)}
                   title="查看当前代码改动"
                 >
-                  Diff · {activeDiff!.files.length}
+                  <span className="diff-stat-add tabular">+{activeDiff!.totalAdditions}</span>
+                  <span className="diff-stat-del tabular">-{activeDiff!.totalDeletions}</span>
                 </button>
               )}
 
               <button
                 type="button"
-                className="icon-toggle"
+                className="icon-btn"
                 onClick={() => props.onOpenNewInLeaf(leaf.id, "horizontal")}
                 title="向右分屏（新建会话）"
               >
-                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                  <rect x="1.75" y="2.5" width="12.5" height="11" rx="2.2" stroke="currentColor" strokeWidth="1.3" />
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <rect x="1.75" y="2.5" width="12.5" height="11" rx="2" stroke="currentColor" strokeWidth="1.3" />
                   <path d="M8 2.75V13.25" stroke="currentColor" strokeWidth="1.3" />
                 </svg>
               </button>
 
               <button
                 type="button"
-                className="icon-toggle"
+                className="icon-btn"
                 onClick={() => props.onOpenNewInLeaf(leaf.id, "vertical")}
                 title="向下分屏（新建会话）"
               >
-                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                  <rect x="1.75" y="2.5" width="12.5" height="11" rx="2.2" stroke="currentColor" strokeWidth="1.3" />
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <rect x="1.75" y="2.5" width="12.5" height="11" rx="2" stroke="currentColor" strokeWidth="1.3" />
                   <path d="M2 8H14" stroke="currentColor" strokeWidth="1.3" />
                 </svg>
               </button>
 
               <button
                 type="button"
-                className="icon-toggle"
-                style={{ fontSize: 16 }}
+                className="icon-btn"
+                style={{ fontSize: 15 }}
                 onClick={() => props.onToggleLeafCollapse(leaf.id)}
-                title="缩起成 52px 竖轨"
+                title="缩起成 46px 竖轨"
               >
                 −
               </button>
@@ -424,7 +423,6 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
                 <button
                   type="button"
                   className="btn btn-primary btn-sm"
-                  style={{ minHeight: 28, padding: "0 10px", fontSize: 12 }}
                   onClick={() =>
                     props.onSurfaceAction(activeBinding.bindingId, { type: "resume_agent" })
                   }
@@ -435,7 +433,6 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
                 <button
                   type="button"
                   className="btn btn-sm"
-                  style={{ minHeight: 28, padding: "0 10px", fontSize: 12 }}
                   onClick={() =>
                     props.onSurfaceAction(activeBinding.bindingId, {
                       type: "handoff_to_human",
@@ -451,7 +448,6 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"
-                  style={{ minHeight: 28, padding: "0 8px", fontSize: 12 }}
                   onClick={() =>
                     props.onSurfaceAction(activeBinding.bindingId, { type: "focus_native" })
                   }
@@ -464,9 +460,8 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
               <button
                 type="button"
                 className="btn btn-sm"
-                style={{ minHeight: 28, padding: "0 10px", fontSize: 12 }}
                 onClick={() => props.onShrinkSurfaceToPopover(activeBinding.bindingId)}
-                title="缩回所属 AI 聊天框内的液态玻璃弹窗"
+                title="缩回所属 AI 聊天框内的浮窗"
               >
                 缩成弹窗
               </button>
@@ -474,7 +469,7 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
-                style={{ minHeight: 28, padding: "0 8px", fontSize: 12, color: "var(--text-3)" }}
+                style={{ color: "var(--text-3)" }}
                 onClick={() => props.onDetachSurface(activeBinding.bindingId)}
                 title="彻底断开连接"
               >
@@ -486,25 +481,25 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
           {showDrawerExpand && (
             <button
               type="button"
-              className="icon-toggle"
+              className="icon-btn"
               style={{ position: "relative" }}
               onClick={props.onToggleRightDrawer}
               title="展开右侧 Inbox / Diff 面板"
             >
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <rect x="1.75" y="2.5" width="12.5" height="11" rx="2.5" stroke="currentColor" strokeWidth="1.35" />
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <rect x="1.75" y="2.5" width="12.5" height="11" rx="2" stroke="currentColor" strokeWidth="1.35" />
                 <path d="M10.25 2.75V13.25" stroke="currentColor" strokeWidth="1.35" />
               </svg>
               {inboxCount > 0 && (
                 <span
                   style={{
                     position: "absolute",
-                    top: 4,
-                    right: 4,
-                    width: 7,
-                    height: 7,
-                    borderRadius: "50%",
-                    background: "var(--heat)",
+                    top: 3,
+                    right: 3,
+                    width: 6,
+                    height: 6,
+                    borderRadius: 2,
+                    background: "var(--attention)",
                   }}
                 />
               )}

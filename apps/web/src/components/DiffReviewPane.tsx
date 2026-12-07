@@ -17,10 +17,6 @@ interface DraftTarget {
   codeContext: string;
 }
 
-/**
- * Calm Apple Liquid Glass Diff Review Pane.
- * Only opened when the workspace actually has uncommitted changes.
- */
 export function DiffReviewPane({
   thread,
   diff,
@@ -59,22 +55,18 @@ export function DiffReviewPane({
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
-          padding: "10px 20px",
-          borderBottom: "1px solid var(--hairline)",
-          background: "var(--surface)",
+          padding: "8px 14px",
+          borderBottom: "1px solid var(--border)",
+          background: "var(--sidebar)",
           fontFamily: "var(--mono)",
-          fontSize: 13,
+          fontSize: 12,
           color: "var(--text-2)",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <span className="tabular">{diff?.files.length ?? 0} 个文件</span>
-          <span className="tabular" style={{ color: "var(--live)", fontWeight: 600 }}>
-            +{diff?.totalAdditions ?? 0}
-          </span>
-          <span className="tabular" style={{ color: "var(--danger)", fontWeight: 600 }}>
-            -{diff?.totalDeletions ?? 0}
-          </span>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <span className="tabular">{diff?.files.length ?? 0} files</span>
+          <span className="diff-stat-add tabular">+{diff?.totalAdditions ?? 0}</span>
+          <span className="diff-stat-del tabular">-{diff?.totalDeletions ?? 0}</span>
           {thread.branch && <span style={{ color: "var(--text-3)" }}>· {thread.branch}</span>}
         </div>
         <button type="button" className="btn btn-sm" onClick={onRefresh}>
@@ -84,25 +76,21 @@ export function DiffReviewPane({
 
       <div className="diff-scroll">
         {!diff || diff.files.length === 0 ? (
-          <div style={{ padding: "56px 20px", textAlign: "center", color: "var(--text-3)" }}>
-            <div style={{ color: "var(--text)", fontWeight: 600, fontSize: 16, marginBottom: 6 }}>
+          <div style={{ padding: "48px 16px", textAlign: "center", color: "var(--text-3)" }}>
+            <div style={{ color: "var(--text)", fontWeight: 600, fontSize: 13.5, marginBottom: 4 }}>
               工作区干净
             </div>
-            <div style={{ fontSize: 14 }}>当前没有未提交的代码改动。</div>
+            <div style={{ fontSize: 12 }}>当前没有未提交的代码改动。</div>
           </div>
         ) : (
           diff.files.map((file) => (
             <div key={file.path} className="diff-file">
               <div className="diff-file-head">
                 <span style={{ color: "var(--text)", fontWeight: 500 }}>{file.path}</span>
-                <span style={{ display: "flex", gap: 10, alignItems: "center" }}>
-                  <span style={{ color: "var(--text-3)", fontSize: 12 }}>{file.status}</span>
-                  <span className="tabular" style={{ color: "var(--live)" }}>
-                    +{file.additions}
-                  </span>
-                  <span className="tabular" style={{ color: "var(--danger)" }}>
-                    -{file.deletions}
-                  </span>
+                <span style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                  <span style={{ color: "var(--text-3)", fontSize: 11 }}>{file.status}</span>
+                  <span className="diff-stat-add tabular">+{file.additions}</span>
+                  <span className="diff-stat-del tabular">-{file.deletions}</span>
                 </span>
               </div>
               <table className="diff-table">
@@ -160,18 +148,18 @@ export function DiffReviewPane({
 
       {draft && (
         <div className="diff-footer">
-          <div style={{ fontFamily: "var(--mono)", fontSize: 12.5, color: "var(--accent)" }}>
+          <div style={{ fontFamily: "var(--mono)", fontSize: 11.5, color: "var(--primary)" }}>
             行内批注 · {draft.path}:{draft.line}
           </div>
           <textarea
             rows={2}
-            className="apple-input"
-            style={{ height: "auto", padding: "10px 12px" }}
+            className="intent-input"
+            style={{ height: "auto", padding: "7px 9px" }}
             value={draftText}
             onChange={(e) => setDraftText(e.target.value)}
             placeholder="写清楚要 Agent 怎么改这行..."
           />
-          <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 6 }}>
             <button type="button" className="btn btn-sm" onClick={() => setDraft(null)}>
               取消
             </button>
@@ -185,7 +173,7 @@ export function DiffReviewPane({
       {comments.length > 0 && (
         <div className="diff-footer">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <strong style={{ fontSize: 14 }}>已暂存批注 ({comments.length})</strong>
+            <strong style={{ fontSize: 12.5 }}>已暂存批注 ({comments.length})</strong>
             <button
               type="button"
               className="btn btn-primary btn-sm"
@@ -200,10 +188,10 @@ export function DiffReviewPane({
                 }
               }}
             >
-              发送 {comments.length} 条批注给 Agent
+              发送 {comments.length} 条给 Agent
             </button>
           </div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 120, overflowY: "auto" }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 4, maxHeight: 110, overflowY: "auto" }}>
             {comments.map((c) => (
               <div
                 key={c.id}
@@ -212,22 +200,23 @@ export function DiffReviewPane({
                   justifyContent: "space-between",
                   alignItems: "center",
                   gap: 8,
-                  padding: "6px 12px",
-                  borderRadius: "var(--r-thumb)",
+                  padding: "5px 8px",
+                  borderRadius: "var(--r-sm)",
+                  border: "1px solid var(--border-subtle)",
                   background: "var(--bg)",
-                  fontSize: 13,
+                  fontSize: 12,
                 }}
               >
                 <span>
-                  <code style={{ fontFamily: "var(--mono)", color: "var(--accent)" }}>
+                  <code style={{ fontFamily: "var(--mono)", color: "var(--primary)" }}>
                     {c.path}:{c.line}
                   </code>{" "}
                   — {c.comment}
                 </span>
                 <button
                   type="button"
-                  className="btn btn-ghost btn-sm"
-                  style={{ minHeight: 24, padding: "0 6px" }}
+                  className="icon-btn"
+                  style={{ width: 20, height: 20 }}
                   onClick={() => setComments((prev) => prev.filter((x) => x.id !== c.id))}
                 >
                   ×
@@ -239,10 +228,10 @@ export function DiffReviewPane({
       )}
 
       <div className="diff-footer">
-        <div style={{ display: "flex", gap: 8 }}>
+        <div style={{ display: "flex", gap: 6 }}>
           <input
-            className="apple-input"
-            style={{ height: 36 }}
+            className="intent-input"
+            style={{ flex: 1, height: 28 }}
             value={commitMsg}
             onChange={(e) => setCommitMsg(e.target.value)}
             placeholder="Commit / Merge 说明..."
@@ -250,6 +239,7 @@ export function DiffReviewPane({
           <button
             type="button"
             className="btn btn-sm"
+            style={{ height: 28 }}
             disabled={busy || !diff || diff.files.length === 0}
             onClick={async () => {
               setBusy(true);
@@ -267,6 +257,7 @@ export function DiffReviewPane({
             <button
               type="button"
               className="btn btn-primary btn-sm"
+              style={{ height: 28 }}
               disabled={busy}
               onClick={async () => {
                 setBusy(true);

@@ -9,13 +9,13 @@ import type {
   SurfaceTarget,
 } from "@pilot/contracts";
 import { api } from "../api.js";
-import { LiquidGlassSegmented } from "./LiquidGlassSegmented.js";
+import { SurfaceAvatar } from "./AgentAvatar.js";
 
 /**
  * 3-state Surface visibility model:
- *   expanded  -> Dedicated side-by-side Web 栏 / 软件栏 column
- *   popover   -> Floating Apple Liquid Glass mini-window inside the owning AI chat column
- *   hidden    -> Completely hidden from the canvas (re-summon via Web / 软件 pill in chat header)
+ *   expanded  -> Orca split tab right beside the owning AI chat pane
+ *   popover   -> Floating crisp Intent popover inside the owning AI chat pane
+ *   hidden    -> Completely hidden from canvas (re-summon via Web / 软件 chip in tab bar)
  */
 export type SurfaceViewState = "expanded" | "popover" | "hidden";
 
@@ -40,10 +40,6 @@ interface SurfaceLiveProps {
   onAction: (bindingId: string, action: SurfaceDeviceAction) => void;
 }
 
-/**
- * Shared live Surface viewport used by BOTH State 1 (Expanded Web 栏 / 软件栏)
- * and State 2 (Floating Apple Liquid Glass Popover inside an AI Chat Column).
- */
 export function SurfaceLiveBody({
   binding,
   frame,
@@ -117,8 +113,8 @@ export function SurfaceLiveBody({
         <div className="surf-nav">
           <button
             type="button"
-            className="btn btn-ghost btn-sm"
-            style={{ padding: "0 8px", minHeight: 28 }}
+            className="icon-btn"
+            style={{ width: 24, height: 24 }}
             onClick={() => onAction(binding.bindingId, { type: "back" })}
             title="后退"
           >
@@ -126,8 +122,8 @@ export function SurfaceLiveBody({
           </button>
           <button
             type="button"
-            className="btn btn-ghost btn-sm"
-            style={{ padding: "0 8px", minHeight: 28 }}
+            className="icon-btn"
+            style={{ width: 24, height: 24 }}
             onClick={() => onAction(binding.bindingId, { type: "reload" })}
             title="刷新"
           >
@@ -167,7 +163,7 @@ export function SurfaceLiveBody({
               setCmdInput("");
             }}
           >
-            <span style={{ color: "var(--accent)" }}>$</span>
+            <span style={{ color: "var(--lime)" }}>$</span>
             <input
               value={cmdInput}
               onChange={(e) => setCmdInput(e.target.value)}
@@ -176,7 +172,7 @@ export function SurfaceLiveBody({
             <button
               type="button"
               className="btn btn-ghost btn-sm"
-              style={{ color: "#aeaeb2", minHeight: 26, padding: "0 8px" }}
+              style={{ color: "#9c9b95", height: 22, padding: "0 6px" }}
               onClick={() => onTerminalInput(binding.bindingId, "\x03")}
             >
               ^C
@@ -201,11 +197,11 @@ export function SurfaceLiveBody({
               />
             </div>
           ) : (
-            <div style={{ textAlign: "center", color: "#aeaeb2", padding: 20, fontSize: 13 }}>
-              <div style={{ color: "#f5f5f7", fontWeight: 500, marginBottom: 6 }}>
+            <div style={{ textAlign: "center", color: "#9c9b95", padding: 18, fontSize: 12.5 }}>
+              <div style={{ color: "#e6e5e0", fontWeight: 500, marginBottom: 4 }}>
                 {binding.title}
               </div>
-              <div style={{ fontSize: 12.5, lineHeight: 1.6 }}>
+              <div style={{ fontSize: 12 }}>
                 {binding.kind === "browser"
                   ? "正在连接已登录浏览器画面..."
                   : binding.kind === "phone"
@@ -222,17 +218,17 @@ export function SurfaceLiveBody({
   );
 }
 
-interface GlassSurfacePopoverProps extends SurfaceLiveProps {
+interface IntentSurfacePopoverProps extends SurfaceLiveProps {
   onExpand: () => void;
   onHide: () => void;
 }
 
 /**
- * State 2: Floating Apple Liquid Glass popover inside the owning AI chat column.
- * - Click `展开` -> State 1 (full side-by-side Web 栏 / 软件栏)
- * - Click `−` (`缩起`) -> State 3 (hidden — disappears completely from the canvas!)
+ * State 2: Floating Intent-styled popover inside its owning AI chat pane.
+ * - `展开` -> State 1 (real Orca split tab beside the chat)
+ * - `−`    -> State 3 (completely hidden from canvas; re-summon via Web / 软件 chip)
  */
-export function GlassSurfacePopover({
+export function IntentSurfacePopover({
   binding,
   frame,
   terminalText,
@@ -244,18 +240,18 @@ export function GlassSurfacePopover({
   onKey,
   onTerminalInput,
   onAction,
-}: GlassSurfacePopoverProps) {
+}: IntentSurfacePopoverProps) {
   const needsHuman = binding.controlOwner === "human";
   const label = binding.kind === "browser" ? "Web" : binding.title;
 
   return (
-    <div className="glass-popover">
-      <div className="glass-popover-head">
-        <div className="glass-popover-title" title={`${binding.title} · ${binding.hostLabel}`}>
-          <span className={`status-dot ${needsHuman ? "dot-heat" : "dot-live"}`} />
+    <div className="intent-popover">
+      <div className="intent-popover-head">
+        <div className="intent-popover-title" title={`${binding.title} · ${binding.hostLabel}`}>
+          <SurfaceAvatar kind={binding.kind} tone={needsHuman ? "attention" : "active"} size="sm" />
           <span>{label}</span>
           {needsHuman && (
-            <span style={{ fontSize: 12, fontWeight: 500, color: "var(--heat)" }}>· 人工接管</span>
+            <span style={{ fontSize: 11, fontWeight: 500, color: "var(--attention)" }}>· 人工接管</span>
           )}
         </div>
 
@@ -264,7 +260,7 @@ export function GlassSurfacePopover({
             <button
               type="button"
               className="btn btn-primary btn-sm"
-              style={{ minHeight: 28, padding: "0 10px", fontSize: 12 }}
+              style={{ height: 22, padding: "0 8px", fontSize: 11.5 }}
               onClick={() => onAction(binding.bindingId, { type: "resume_agent" })}
             >
               交还
@@ -273,7 +269,7 @@ export function GlassSurfacePopover({
             <button
               type="button"
               className="btn btn-ghost btn-sm"
-              style={{ minHeight: 28, padding: "0 9px", fontSize: 12 }}
+              style={{ height: 22, padding: "0 7px", fontSize: 11.5 }}
               onClick={() =>
                 onAction(binding.bindingId, {
                   type: "handoff_to_human",
@@ -288,8 +284,8 @@ export function GlassSurfacePopover({
           {(binding.kind === "browser" || binding.kind === "desktop") && (
             <button
               type="button"
-              className="btn btn-ghost btn-sm"
-              style={{ minHeight: 28, padding: "0 8px", fontSize: 12 }}
+              className="icon-btn"
+              style={{ width: 22, height: 22, fontSize: 12 }}
               onClick={() => onAction(binding.bindingId, { type: "focus_native" })}
               title="切到本机原生窗口"
             >
@@ -300,17 +296,17 @@ export function GlassSurfacePopover({
           <button
             type="button"
             className="btn btn-sm"
-            style={{ minHeight: 28, padding: "0 10px", fontSize: 12 }}
+            style={{ height: 22, padding: "0 8px", fontSize: 11.5 }}
             onClick={onExpand}
-            title="展开为完整边栏"
+            title="展开为分屏边栏"
           >
             展开
           </button>
 
           <button
             type="button"
-            className="btn btn-ghost btn-sm"
-            style={{ minHeight: 28, padding: "0 8px", fontSize: 15 }}
+            className="icon-btn"
+            style={{ width: 22, height: 22, fontSize: 15 }}
             onClick={onHide}
             title="缩起隐藏（再次点击顶栏 Web / 软件可重新呼出）"
           >
@@ -319,7 +315,7 @@ export function GlassSurfacePopover({
         </div>
       </div>
 
-      <div className={`glass-popover-body ${binding.orientation === "portrait" ? "portrait" : ""}`}>
+      <div className={`intent-popover-body ${binding.orientation === "portrait" ? "portrait" : ""}`}>
         <SurfaceLiveBody
           binding={binding}
           frame={frame}
@@ -334,122 +330,6 @@ export function GlassSurfacePopover({
         />
       </div>
     </div>
-  );
-}
-
-interface ExpandedSurfaceColumnProps extends SurfaceLiveProps {
-  threadTitle: string;
-  onShrinkToPopover: () => void;
-  onHide: () => void;
-  onDetach: (bindingId: string) => Promise<void>;
-}
-
-/**
- * State 1: Full side-by-side Web 栏 / 软件栏 column sitting beside its owning AI chat column.
- * - Click `缩成弹窗` -> State 2 (GlassSurfacePopover inside chat column)
- * - Click `收起` -> State 3 (hidden from canvas)
- */
-export function ExpandedSurfaceColumn({
-  binding,
-  threadTitle,
-  frame,
-  terminalText,
-  onShrinkToPopover,
-  onHide,
-  onDetach,
-  onSubscribe,
-  onUnsubscribe,
-  onPointer,
-  onKey,
-  onTerminalInput,
-  onAction,
-}: ExpandedSurfaceColumnProps) {
-  const needsHuman = binding.controlOwner === "human";
-  const barTitle = binding.kind === "browser" ? "Web 栏" : binding.title;
-
-  return (
-    <section className="expanded-bar-column">
-      <header className="glass-nav scrolled">
-        <div className="chat-title-group">
-          <span className={`status-dot ${needsHuman ? "dot-heat" : "dot-live"}`} />
-          <span className="chat-title">{barTitle}</span>
-          <span className="chat-subtitle">
-            {threadTitle} · {binding.hostLabel}
-          </span>
-        </div>
-
-        <div className="chat-actions">
-          {needsHuman ? (
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={() => onAction(binding.bindingId, { type: "resume_agent" })}
-            >
-              交还 Agent
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() =>
-                onAction(binding.bindingId, {
-                  type: "handoff_to_human",
-                  reason: "用户在展开栏内接管操作",
-                })
-              }
-            >
-              接管
-            </button>
-          )}
-
-          {(binding.kind === "browser" || binding.kind === "desktop") && (
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => onAction(binding.bindingId, { type: "focus_native" })}
-              title="切到本机原生窗口"
-            >
-              ↗ 原生
-            </button>
-          )}
-
-          <button type="button" className="btn btn-sm" onClick={onShrinkToPopover}>
-            缩成弹窗
-          </button>
-
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={onHide}
-            title="隐藏此栏"
-          >
-            收起
-          </button>
-
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            style={{ color: "var(--text-3)" }}
-            onClick={() => onDetach(binding.bindingId)}
-            title="彻底断开此连接"
-          >
-            ×
-          </button>
-        </div>
-      </header>
-
-      <SurfaceLiveBody
-        binding={binding}
-        frame={frame}
-        terminalText={terminalText}
-        onSubscribe={onSubscribe}
-        onUnsubscribe={onUnsubscribe}
-        onPointer={onPointer}
-        onKey={onKey}
-        onTerminalInput={onTerminalInput}
-        onAction={onAction}
-      />
-    </section>
   );
 }
 
@@ -472,10 +352,6 @@ interface SoftwareAttachModalProps {
   onClose: () => void;
 }
 
-/**
- * Clean Apple Liquid Glass Sheet for attaching or managing non-browser Software surfaces
- * (Desktop Apps, Local & Remote SSH Terminals, Remote Desktop, Phone).
- */
 export function SoftwareAttachModal({
   threadId,
   cwd,
@@ -540,33 +416,49 @@ export function SoftwareAttachModal({
       <form className="modal-sheet" onClick={(e) => e.stopPropagation()} onSubmit={handleAttach}>
         <div className="modal-head">
           <span className="modal-title">软件栏</span>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
+          <button type="button" className="icon-btn" onClick={onClose}>
             ✕
           </button>
         </div>
 
         <div className="modal-body">
           {existingBindings.length > 0 && (
-            <div>
-              <div className="section-caption" style={{ paddingLeft: 0 }}>
-                当前会话已连接
-              </div>
-              <div className="unified-panel">
-                {existingBindings.map((b) => {
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              <span className="section-caption">当前会话已连接</span>
+              <div
+                style={{
+                  borderRadius: "var(--r-md)",
+                  border: "1px solid var(--border)",
+                  overflow: "hidden",
+                }}
+              >
+                {existingBindings.map((b, i) => {
                   const st = surfaceStateByBinding[b.bindingId] ?? "popover";
                   return (
                     <div
                       key={b.bindingId}
-                      className="panel-row"
-                      style={{ cursor: "default", padding: "10px 14px" }}
+                      style={{
+                        padding: "8px 10px",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: 8,
+                        borderTop: i > 0 ? "1px solid var(--border-subtle)" : undefined,
+                        background: "var(--bg)",
+                      }}
                     >
-                      <div style={{ minWidth: 0 }}>
-                        <div style={{ fontSize: 14, fontWeight: 500, color: "var(--text)" }}>
-                          {b.title}
+                      <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+                        <SurfaceAvatar kind={b.kind} tone="active" size="sm" />
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontSize: 12.5, fontWeight: 500, color: "var(--text)" }}>
+                            {b.title}
+                          </div>
+                          <div style={{ fontSize: 11, color: "var(--text-3)", fontFamily: "var(--mono)" }}>
+                            {b.hostLabel}
+                          </div>
                         </div>
-                        <div style={{ fontSize: 12, color: "var(--text-3)" }}>{b.hostLabel}</div>
                       </div>
-                      <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
+                      <div style={{ display: "flex", gap: 4, flexShrink: 0 }}>
                         {st !== "popover" && (
                           <button
                             type="button"
@@ -588,13 +480,12 @@ export function SoftwareAttachModal({
                               onClose();
                             }}
                           >
-                            展开
+                            分屏
                           </button>
                         )}
                         <button
                           type="button"
-                          className="btn btn-ghost btn-sm"
-                          style={{ color: "var(--danger)" }}
+                          className="btn btn-danger btn-sm"
                           onClick={() => onDetach(b.bindingId)}
                         >
                           断开
@@ -607,29 +498,28 @@ export function SoftwareAttachModal({
             </div>
           )}
 
-          <div>
-            <div className="section-caption" style={{ paddingLeft: 0 }}>
-              选择类型
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            <span className="section-caption">类型</span>
+            <div className="intent-seg" style={{ width: "100%" }}>
+              {softwareAdapters.map((a) => (
+                <button
+                  key={a.id}
+                  type="button"
+                  className={`intent-seg-item ${selectedAdapter === a.id ? "active" : ""}`}
+                  style={{ flex: 1 }}
+                  onClick={() => setSelectedAdapter(a.id)}
+                >
+                  {ADAPTER_SHORT_LABEL[a.id] ?? a.label}
+                </button>
+              ))}
             </div>
-            <LiquidGlassSegmented
-              fullWidth
-              ariaLabel="软件类型"
-              value={selectedAdapter}
-              onChange={setSelectedAdapter}
-              options={softwareAdapters.map((a) => ({
-                value: a.id,
-                label: ADAPTER_SHORT_LABEL[a.id] ?? a.label,
-              }))}
-            />
           </div>
 
-          <div>
-            <div className="section-caption" style={{ paddingLeft: 0 }}>
-              目标
-            </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            <span className="section-caption">目标</span>
             <select
-              className="apple-select"
-              style={{ width: "100%", maxWidth: "none" }}
+              className="intent-select"
+              style={{ width: "100%", maxWidth: "none", height: 32 }}
               value={selectedTarget}
               onChange={(e) => setSelectedTarget(e.target.value)}
             >
@@ -642,10 +532,10 @@ export function SoftwareAttachModal({
           </div>
 
           {activeAdapter && !activeAdapter.installed && (
-            <div style={{ fontSize: 13, color: "var(--heat)" }}>{activeAdapter.installHint}</div>
+            <div style={{ fontSize: 12, color: "var(--attention)" }}>{activeAdapter.installHint}</div>
           )}
 
-          {error && <div style={{ fontSize: 13, color: "var(--danger)" }}>{error}</div>}
+          {error && <div style={{ fontSize: 12, color: "var(--danger)" }}>{error}</div>}
         </div>
 
         <div className="modal-foot">

@@ -5,8 +5,8 @@ import type {
   Thread,
   WorkspaceDiff,
 } from "@pilot/contracts";
+import { AgentAvatar, threadAvatarTone } from "./AgentAvatar.js";
 import { DiffReviewPane } from "./DiffReviewPane.js";
-import { LiquidGlassSegmented } from "./LiquidGlassSegmented.js";
 
 export type RightDrawerTab = "inbox" | "diff";
 
@@ -32,11 +32,6 @@ interface RightDrawerProps {
   onMergeWorktree: (threadId: string, commitMessage: string) => Promise<void>;
 }
 
-/**
- * Orca-inspired Right Contextual Drawer:
- * - Inbox tab: approve/deny/handoff waiting items right beside your live panes without switching away!
- * - Diff tab: inspect focused thread's changes or pop them out into a main split pane.
- */
 export function RightDrawer({
   activeTab,
   onChangeTab,
@@ -60,23 +55,32 @@ export function RightDrawer({
   return (
     <aside className="right-drawer">
       <div className="right-drawer-head">
-        <LiquidGlassSegmented
-          size="sm"
-          ariaLabel="右侧面板"
-          value={activeTab}
-          onChange={onChangeTab}
-          options={[
-            { value: "inbox", label: "Inbox", badge: inboxTotal > 0 ? inboxTotal : undefined },
-            { value: "diff", label: diffCount > 0 ? `Diff · ${diffCount}` : "Diff" },
-          ]}
-        />
+        <div className="intent-seg">
+          <button
+            type="button"
+            className={`intent-seg-item ${activeTab === "inbox" ? "active" : ""}`}
+            style={{ height: 24, padding: "0 10px" }}
+            onClick={() => onChangeTab("inbox")}
+          >
+            <span>Inbox</span>
+            {inboxTotal > 0 && <span className="count-pill">{inboxTotal}</span>}
+          </button>
+
+          <button
+            type="button"
+            className={`intent-seg-item ${activeTab === "diff" ? "active" : ""}`}
+            style={{ height: 24, padding: "0 10px" }}
+            onClick={() => onChangeTab("diff")}
+          >
+            <span>Diff{diffCount > 0 ? ` · ${diffCount}` : ""}</span>
+          </button>
+        </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
           {activeTab === "diff" && focusedThread && diffCount > 0 && (
             <button
               type="button"
               className="btn btn-ghost btn-sm"
-              style={{ minHeight: 28, padding: "0 8px", fontSize: 12 }}
               onClick={() => onPopDiffToPane(focusedThread.id)}
               title="在主区以分屏打开 Diff"
             >
@@ -85,12 +89,12 @@ export function RightDrawer({
           )}
           <button
             type="button"
-            className="icon-toggle"
+            className="icon-btn"
             onClick={onClose}
             title="收起右侧面板"
           >
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <rect x="1.75" y="2.5" width="12.5" height="11" rx="2.5" stroke="currentColor" strokeWidth="1.35" />
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <rect x="1.75" y="2.5" width="12.5" height="11" rx="2" stroke="currentColor" strokeWidth="1.35" />
               <path d="M10.25 2.75V13.25" stroke="currentColor" strokeWidth="1.35" />
             </svg>
           </button>
@@ -99,161 +103,144 @@ export function RightDrawer({
 
       <div className="right-drawer-body">
         {activeTab === "inbox" ? (
-          <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 16 }}>
+          <div style={{ padding: 14, display: "flex", flexDirection: "column", gap: 14 }}>
             {inboxTotal === 0 ? (
-              <div style={{ padding: "48px 12px", textAlign: "center" }}>
-                <div style={{ fontSize: 15.5, fontWeight: 600, color: "var(--text)" }}>
+              <div
+                style={{
+                  padding: "40px 14px",
+                  textAlign: "center",
+                  borderRadius: "var(--r-md)",
+                  border: "1px dashed var(--border)",
+                  background: "var(--surface-hatch)",
+                }}
+              >
+                <div style={{ fontSize: 13.5, fontWeight: 600, color: "var(--text)" }}>
                   全部已处理
                 </div>
-                <div style={{ fontSize: 13.5, color: "var(--text-3)", marginTop: 6 }}>
-                  当前没有等待审批、接管或审阅的会话。
+                <div style={{ fontSize: 12, color: "var(--text-3)", marginTop: 4 }}>
+                  没有等待审批、接管或审阅的会话。
                 </div>
               </div>
             ) : (
               <>
                 {approvals.length > 0 && (
-                  <div>
-                    <div className="section-caption" style={{ paddingLeft: 2 }}>
-                      等待审批与接管
-                    </div>
-                    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                      {approvals.map((ap) => {
-                        const t = threadsById.get(ap.threadId);
-                        return (
-                          <div
-                            key={ap.id}
+                  <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                    <span className="section-caption">等待审批与接管</span>
+                    {approvals.map((ap) => {
+                      const t = threadsById.get(ap.threadId);
+                      return (
+                        <div
+                          key={ap.id}
+                          style={{
+                            padding: 12,
+                            borderRadius: "var(--r-md)",
+                            background: "var(--sidebar)",
+                            border: "1px solid var(--border)",
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: 8,
+                          }}
+                        >
+                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 0 }}>
+                              <span className="agent-avatar agent-avatar-sm tone-attention" aria-hidden="true">!</span>
+                              <strong style={{ fontSize: 13, color: "var(--text)" }}>{ap.title}</strong>
+                            </div>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              onClick={() => onOpenThread(ap.threadId)}
+                            >
+                              查看
+                            </button>
+                          </div>
+                          {t && (
+                            <div style={{ fontSize: 11.5, color: "var(--text-3)", marginTop: -4 }}>
+                              {t.title}
+                            </div>
+                          )}
+                          <pre
                             style={{
-                              padding: 14,
-                              borderRadius: "var(--r-sheet)",
+                              margin: 0,
+                              padding: "7px 9px",
+                              borderRadius: "var(--r-sm)",
+                              border: "1px solid var(--border-subtle)",
                               background: "var(--bg)",
-                              border: "1px solid var(--hairline)",
-                              display: "flex",
-                              flexDirection: "column",
-                              gap: 10,
+                              fontFamily: "var(--mono)",
+                              fontSize: 11.5,
+                              color: "var(--text-body)",
+                              maxHeight: 110,
+                              overflow: "auto",
+                              whiteSpace: "pre-wrap",
+                              wordBreak: "break-word",
                             }}
                           >
-                            <div
-                              style={{
-                                display: "flex",
-                                justifyContent: "space-between",
-                                alignItems: "flex-start",
-                                gap: 8,
-                              }}
-                            >
-                              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                                <span className="status-dot dot-heat" />
-                                <strong style={{ fontSize: 14, color: "var(--text)" }}>
-                                  {ap.title}
-                                </strong>
-                              </div>
+                            {ap.detail}
+                          </pre>
+                          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                            {ap.kind === "surface_handoff" ? (
                               <button
                                 type="button"
-                                className="btn btn-ghost btn-sm"
-                                style={{ minHeight: 24, padding: "0 8px", fontSize: 12 }}
-                                onClick={() => onOpenThread(ap.threadId)}
+                                className="btn btn-primary btn-sm"
+                                onClick={() => onResolveApproval(ap.id, "approve")}
                               >
-                                查看
+                                已完成 · 交还 Agent
                               </button>
-                            </div>
-                            {t && (
-                              <div style={{ fontSize: 12.5, color: "var(--text-3)", marginTop: -6 }}>
-                                {t.title}
-                              </div>
-                            )}
-                            <pre
-                              style={{
-                                margin: 0,
-                                padding: "8px 10px",
-                                borderRadius: 10,
-                                background: "var(--surface)",
-                                fontFamily: "var(--mono)",
-                                fontSize: 12,
-                                color: "var(--text-body)",
-                                maxHeight: 110,
-                                overflow: "auto",
-                                whiteSpace: "pre-wrap",
-                                wordBreak: "break-word",
-                              }}
-                            >
-                              {ap.detail}
-                            </pre>
-                            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                              {ap.kind === "surface_handoff" ? (
+                            ) : (
+                              <>
                                 <button
                                   type="button"
                                   className="btn btn-primary btn-sm"
                                   onClick={() => onResolveApproval(ap.id, "approve")}
                                 >
-                                  已完成 · 交还 Agent
+                                  允许
                                 </button>
-                              ) : (
-                                <>
-                                  <button
-                                    type="button"
-                                    className="btn btn-primary btn-sm"
-                                    onClick={() => onResolveApproval(ap.id, "approve")}
-                                  >
-                                    允许
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="btn btn-sm"
-                                    onClick={() => onResolveApproval(ap.id, "approve_session")}
-                                  >
-                                    本会话允许
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="btn btn-danger btn-sm"
-                                    onClick={() => onResolveApproval(ap.id, "deny")}
-                                  >
-                                    拒绝
-                                  </button>
-                                </>
-                              )}
-                            </div>
+                                <button
+                                  type="button"
+                                  className="btn btn-sm"
+                                  onClick={() => onResolveApproval(ap.id, "approve_session")}
+                                >
+                                  本会话允许
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-danger btn-sm"
+                                  onClick={() => onResolveApproval(ap.id, "deny")}
+                                >
+                                  拒绝
+                                </button>
+                              </>
+                            )}
                           </div>
-                        );
-                      })}
-                    </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
 
                 {reviewThreads.length > 0 && (
-                  <div>
-                    <div className="section-caption" style={{ paddingLeft: 2 }}>
-                      待审阅代码
-                    </div>
-                    <div
-                      style={{
-                        borderRadius: "var(--r-sheet)",
-                        background: "var(--bg)",
-                        border: "1px solid var(--hairline)",
-                        overflow: "hidden",
-                      }}
-                    >
-                      {reviewThreads.map((t) => (
-                        <div
-                          key={t.id}
-                          className="panel-row"
-                          onClick={() => onOpenThread(t.id)}
-                        >
-                          <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-                            <span className="status-dot dot-accent" />
-                            <div style={{ minWidth: 0 }}>
-                              <div className="thread-row-title">{t.title}</div>
-                              <div className="thread-row-meta">
-                                {t.provider}
-                                {t.branch ? ` · ${t.branch}` : ""}
-                              </div>
-                            </div>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                    <span className="section-caption">待审阅代码</span>
+                    {reviewThreads.map((t) => (
+                      <div
+                        key={t.id}
+                        className="agent-row"
+                        style={{ border: "1px solid var(--border)", background: "var(--sidebar)" }}
+                        onClick={() => onOpenThread(t.id)}
+                      >
+                        <AgentAvatar provider={t.provider} tone={threadAvatarTone(t)} size="sm" />
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div className="agent-row-title">{t.title}</div>
+                          <div className="agent-row-meta">
+                            <span>{t.provider}</span>
+                            {t.branch && <span className="wt-branch">· {t.branch}</span>}
                           </div>
-                          <span style={{ fontSize: 12.5, color: "var(--accent-link)", flexShrink: 0 }}>
-                            审阅
-                          </span>
                         </div>
-                      ))}
-                    </div>
+                        <span style={{ fontSize: 12, fontWeight: 500, color: "var(--primary)" }}>
+                          审阅
+                        </span>
+                      </div>
+                    ))}
                   </div>
                 )}
               </>
@@ -269,7 +256,7 @@ export function RightDrawer({
             onMergeWorktree={(msg) => onMergeWorktree(focusedThread.id, msg)}
           />
         ) : (
-          <div style={{ padding: "48px 16px", textAlign: "center", color: "var(--text-3)", fontSize: 13.5 }}>
+          <div style={{ padding: "48px 16px", textAlign: "center", color: "var(--text-3)", fontSize: 12.5 }}>
             打开任意会话后，这里会显示当前 Worktree 的代码改动。
           </div>
         )}

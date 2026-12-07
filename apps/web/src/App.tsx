@@ -54,7 +54,18 @@ function findTopRightLeafId(node: LayoutNode | null): string | null {
     : findTopRightLeafId(node.first);
 }
 
+function getInitialTheme(): "light" | "dark" {
+  try {
+    const saved = window.localStorage.getItem("disbot:theme");
+    if (saved === "dark" || saved === "light") return saved;
+  } catch {
+    // ignore storage errors
+  }
+  return "dark";
+}
+
 export function App() {
+  const [theme, setTheme] = useState<"light" | "dark">(getInitialTheme);
   const [providers, setProviders] = useState<ProviderStatus[]>([]);
   const [surfaceAdapters, setSurfaceAdapters] = useState<SurfaceAdapterInfo[]>([]);
   const [defaultCwd, setDefaultCwd] = useState("");
@@ -69,27 +80,33 @@ export function App() {
   const [layout, setLayout] = useState<LayoutNode | null>(null);
   const [focusedLeafId, setFocusedLeafId] = useState<string | null>(null);
 
-  // New Session modal state (only shown as modal when workspace already has open panes!)
   const [newModal, setNewModal] = useState<{
     presetRepo?: string;
     targetLeafId?: string | null;
     splitDirection?: "horizontal" | "vertical";
   } | null>(null);
 
-  // 3-state Web 栏 & 软件栏 visibility per binding: expanded (split tab) <-> popover (glass mini-window) <-> hidden
   const [surfaceStateByBinding, setSurfaceStateByBinding] = useState<
     Record<string, SurfaceViewState>
   >({});
   const [softwareModalThreadId, setSoftwareModalThreadId] = useState<string | null>(null);
   const [webAttachingByThread, setWebAttachingByThread] = useState<Record<string, boolean>>({});
 
-  // Live data caches
   const [eventsByThread, setEventsByThread] = useState<Record<string, StoredEvent[]>>({});
   const [diffByThread, setDiffByThread] = useState<Record<string, WorkspaceDiff>>({});
   const [framesByBinding, setFramesByBinding] = useState<Record<string, SurfaceFrame>>({});
   const [terminalByBinding, setTerminalByBinding] = useState<Record<string, string>>({});
 
   const socketRef = useRef<PilotSocket | null>(null);
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+    try {
+      window.localStorage.setItem("disbot:theme", theme);
+    } catch {
+      // ignore storage errors
+    }
+  }, [theme]);
 
   useEffect(() => {
     api
@@ -155,7 +172,6 @@ export function App() {
     return () => sock.dispose();
   }, []);
 
-  // Derive open thread IDs from the split layout tree & load history + diff automatically
   const openThreadIds = useMemo(() => {
     const ids = new Set<string>();
     for (const leaf of getAllLeaves(layout)) {
@@ -243,7 +259,6 @@ export function App() {
     if (layout) {
       setNewModal({ presetRepo, targetLeafId: targetLeafId ?? focusedLeafId, splitDirection });
     } else {
-      // Empty stage already displays centered NewSessionPanel
       setNewModal(null);
     }
   };
@@ -262,7 +277,6 @@ export function App() {
     setNewModal(null);
   };
 
-  // 3-state Surface transitions synchronized cleanly with Orca split tree
   const expandSurfaceToSplit = (threadId: string, bindingId: string, sourceLeafId?: string | null) => {
     setSurfaceStateByBinding((prev) => ({ ...prev, [bindingId]: "expanded" }));
     const tab: TabItem = { id: surfaceTabId(bindingId), kind: "surface", threadId, bindingId };
@@ -341,7 +355,6 @@ export function App() {
 
   const handleCloseTab = (tab: TabItem) => {
     if (tab.kind === "surface") {
-      // Closing an expanded Web/Software split tab hides it cleanly (state 3), preserving live connection
       hideSurface(tab.bindingId);
       return;
     }
@@ -363,7 +376,6 @@ export function App() {
   );
   const inboxCount = pendingApprovals.length + reviewThreads.length;
 
-  // Determine active focused thread from focused leaf (or first leaf)
   const focusedThread = useMemo(() => {
     const leaf =
       (focusedLeafId ? findLeaf(layout, focusedLeafId) : null) ?? getAllLeaves(layout)[0] ?? null;
@@ -385,10 +397,13 @@ export function App() {
         <Sidebar
           threads={threads}
           personalThread={personalThread}
+          diffByThread={diffByThread}
           inboxCount={inboxCount}
           inboxDrawerOpen={rightDrawerOpen && rightDrawerTab === "inbox"}
           activeThreadId={focusedThread?.id ?? null}
           hasOpenPanes={Boolean(layout)}
+          theme={theme}
+          onToggleTheme={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
           onToggleCollapse={() => setSidebarCollapsed(true)}
           onOpenPersonal={handleOpenPersonal}
           onToggleInbox={() => {
@@ -407,56 +422,54 @@ export function App() {
       <main className="workspace-main">
         {!layout ? (
           <>
-            {(sidebarCollapsed || !rightDrawerOpen) && (
-              <header className="workspace-empty-topbar">
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  {sidebarCollapsed && (
-                    <button
-                      type="button"
-                      className="icon-toggle"
-                      onClick={() => setSidebarCollapsed(false)}
-                      title="展开左侧边栏"
-                    >
-                      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                        <rect x="1.75" y="2.5" width="12.5" height="11" rx="2.5" stroke="currentColor" strokeWidth="1.35" />
-                        <path d="M5.75 2.75V13.25" stroke="currentColor" strokeWidth="1.35" />
-                      </svg>
-                    </button>
-                  )}
-                  <span style={{ fontSize: 13.5, fontWeight: 500, color: "var(--text-2)" }}>
-                    工作区
-                  </span>
-                </div>
-
-                {!rightDrawerOpen && (
+            <header className="workspace-topbar">
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                {sidebarCollapsed && (
                   <button
                     type="button"
-                    className="icon-toggle"
-                    style={{ position: "relative" }}
-                    onClick={() => setRightDrawerOpen(true)}
-                    title="展开右侧 Inbox / Diff 面板"
+                    className="icon-btn"
+                    onClick={() => setSidebarCollapsed(false)}
+                    title="展开左侧边栏"
                   >
-                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                      <rect x="1.75" y="2.5" width="12.5" height="11" rx="2.5" stroke="currentColor" strokeWidth="1.35" />
-                      <path d="M10.25 2.75V13.25" stroke="currentColor" strokeWidth="1.35" />
+                    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                      <rect x="1.75" y="2.5" width="12.5" height="11" rx="2" stroke="currentColor" strokeWidth="1.35" />
+                      <path d="M5.75 2.75V13.25" stroke="currentColor" strokeWidth="1.35" />
                     </svg>
-                    {inboxCount > 0 && (
-                      <span
-                        style={{
-                          position: "absolute",
-                          top: 4,
-                          right: 4,
-                          width: 7,
-                          height: 7,
-                          borderRadius: "50%",
-                          background: "var(--heat)",
-                        }}
-                      />
-                    )}
                   </button>
                 )}
-              </header>
-            )}
+                <span style={{ fontSize: 12.5, fontWeight: 500, color: "var(--text-2)" }}>
+                  工作区
+                </span>
+              </div>
+
+              {!rightDrawerOpen && (
+                <button
+                  type="button"
+                  className="icon-btn"
+                  style={{ position: "relative" }}
+                  onClick={() => setRightDrawerOpen(true)}
+                  title="展开右侧 Inbox / Diff 面板"
+                >
+                  <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <rect x="1.75" y="2.5" width="12.5" height="11" rx="2" stroke="currentColor" strokeWidth="1.35" />
+                    <path d="M10.25 2.75V13.25" stroke="currentColor" strokeWidth="1.35" />
+                  </svg>
+                  {inboxCount > 0 && (
+                    <span
+                      style={{
+                        position: "absolute",
+                        top: 3,
+                        right: 3,
+                        width: 6,
+                        height: 6,
+                        borderRadius: 2,
+                        background: "var(--attention)",
+                      }}
+                    />
+                  )}
+                </button>
+              )}
+            </header>
 
             <NewSessionPanel
               providers={providers}
