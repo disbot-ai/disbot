@@ -9,6 +9,7 @@ import type {
   SurfaceTarget,
 } from "@pilot/contracts";
 import { api } from "../api.js";
+import { LiquidGlassSegmented } from "./LiquidGlassSegmented.js";
 
 /**
  * 3-state Surface visibility model:
@@ -610,19 +611,16 @@ export function SoftwareAttachModal({
             <div className="section-caption" style={{ paddingLeft: 0 }}>
               选择类型
             </div>
-            <div className="segmented" style={{ width: "100%" }}>
-              {softwareAdapters.map((a) => (
-                <button
-                  key={a.id}
-                  type="button"
-                  className={`seg-item ${selectedAdapter === a.id ? "active" : ""}`}
-                  style={{ flex: 1 }}
-                  onClick={() => setSelectedAdapter(a.id)}
-                >
-                  {ADAPTER_SHORT_LABEL[a.id] ?? a.label}
-                </button>
-              ))}
-            </div>
+            <LiquidGlassSegmented
+              fullWidth
+              ariaLabel="软件类型"
+              value={selectedAdapter}
+              onChange={setSelectedAdapter}
+              options={softwareAdapters.map((a) => ({
+                value: a.id,
+                label: ADAPTER_SHORT_LABEL[a.id] ?? a.label,
+              }))}
+            />
           </div>
 
           <div>

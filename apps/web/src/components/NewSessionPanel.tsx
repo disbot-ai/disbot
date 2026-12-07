@@ -5,6 +5,8 @@ import type {
   ProviderId,
   ProviderStatus,
 } from "@pilot/contracts";
+import { LiquidGlassSegmented } from "./LiquidGlassSegmented.js";
+import { VernierEffortScale } from "./VernierEffortScale.js";
 
 const HARNESS_SHORT: Record<ProviderId, string> = {
   claude: "Claude Code",
@@ -96,28 +98,23 @@ function NewSessionForm({
 
   return (
     <form className={onCancel ? undefined : "form-panel"} onSubmit={handleSubmit}>
-      {/* 1. Harness */}
+      {/* 1. Harness — WebGL2 Optical Liquid Glass Segmented Pill */}
       <div className="form-row">
         <span className="form-label">Harness</span>
         {providers.length === 0 ? (
           <span style={{ fontSize: 13.5, color: "var(--text-3)" }}>正在检测本地 Harness...</span>
         ) : (
-          <div className="segmented">
-            {providers.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                className={`seg-item ${provider === p.id ? "active" : ""}`}
-                onClick={() => setProvider(p.id)}
-                title={p.installed ? p.version ?? p.label : p.installHint}
-              >
-                {HARNESS_SHORT[p.id]}
-                {!p.installed && (
-                  <span style={{ color: "var(--text-4)", fontSize: 11, marginLeft: 4 }}>未装</span>
-                )}
-              </button>
-            ))}
-          </div>
+          <LiquidGlassSegmented
+            ariaLabel="选择 Harness"
+            value={provider}
+            onChange={(next) => setProvider(next)}
+            options={providers.map((p) => ({
+              value: p.id,
+              label: HARNESS_SHORT[p.id],
+              subLabel: p.installed ? undefined : "未装",
+              title: p.installed ? p.version ?? p.label : p.installHint,
+            }))}
+          />
         )}
       </div>
 
@@ -148,21 +145,14 @@ function NewSessionForm({
         </div>
       </div>
 
-      {/* 3. Effort */}
+      {/* 3. Effort — Precision Magnetic Vernier Scale */}
       <div className="form-row">
         <span className="form-label">Effort</span>
-        <div className="segmented">
-          {efforts.map((ef) => (
-            <button
-              key={ef}
-              type="button"
-              className={`seg-item ${effort === ef ? "active" : ""}`}
-              onClick={() => setEffort(ef)}
-            >
-              {ef}
-            </button>
-          ))}
-        </div>
+        <VernierEffortScale
+          levels={efforts}
+          value={effort}
+          onChange={setEffort}
+        />
       </div>
 
       {/* 4. Working Directory (auto worktree) */}
@@ -213,24 +203,16 @@ function NewSessionForm({
                 : "自动创建独立 Worktree"}
             </span>
             {showSplitOption && defaultSplitDirection !== "vertical" && (
-              <div className="segmented" style={{ padding: 2 }}>
-                <button
-                  type="button"
-                  className={`seg-item ${!splitRight ? "active" : ""}`}
-                  style={{ minHeight: 26, padding: "0 10px", fontSize: 12 }}
-                  onClick={() => setSplitRight(false)}
-                >
-                  当前栏标签
-                </button>
-                <button
-                  type="button"
-                  className={`seg-item ${splitRight ? "active" : ""}`}
-                  style={{ minHeight: 26, padding: "0 10px", fontSize: 12 }}
-                  onClick={() => setSplitRight(true)}
-                >
-                  右侧分屏
-                </button>
-              </div>
+              <LiquidGlassSegmented
+                size="sm"
+                ariaLabel="打开位置"
+                value={splitRight ? "split" : "tab"}
+                onChange={(v) => setSplitRight(v === "split")}
+                options={[
+                  { value: "tab", label: "当前栏标签" },
+                  { value: "split", label: "右侧分屏" },
+                ]}
+              />
             )}
           </div>
 

@@ -12,6 +12,7 @@ import type {
   SurfacePointerEvent,
   Thread,
 } from "@pilot/contracts";
+import { OpticalPresenceDial } from "./OpticalPresenceDial.js";
 import { GlassSurfacePopover, type SurfaceViewState } from "./SurfaceViewport.js";
 
 const HARNESS_LABEL: Record<ProviderId, string> = {
@@ -248,6 +249,7 @@ export function AgentChatPane({
         <div className="chat-stream">
           {blocks.length === 0 && (
             <div className="chat-empty">
+              <OpticalPresenceDial running={thread.status === "running"} size={66} />
               <h2 className="chat-empty-title">{thread.title}</h2>
               <p className="chat-empty-sub">
                 {thread.kind === "personal"
@@ -345,6 +347,24 @@ export function AgentChatPane({
               </div>
             );
           })}
+
+          {blocks.length > 0 && thread.status === "running" && (
+            <div
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 10,
+                fontSize: 13.5,
+                color: "var(--text-3)",
+                paddingTop: 4,
+              }}
+            >
+              <div style={{ width: 26, height: 26, flexShrink: 0 }}>
+                <OpticalPresenceDial running size={26} />
+              </div>
+              <span>思考与执行中...</span>
+            </div>
+          )}
 
           <div ref={bottomRef} />
         </div>

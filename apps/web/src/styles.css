@@ -7,33 +7,34 @@
  * ============================================================================ */
 
 :root {
-  /* Neutrals */
-  --bg: #f5f5f7;
+  /* Dinggao Monochrome Gallery Stage (#FFFFFF / #F8F9FB) */
+  --bg: #f8f9fb;
   --surface: #ffffff;
-  --hover: #fbfbfd;
-  --text: #1d1d1f;
-  --text-body: #424245;
-  --text-2: #6e6e73;
-  --text-3: #86868b;
-  --text-4: #aeaeb2;
-  --faint: #d2d2d7;
-  --hairline: rgba(0, 0, 0, 0.07);
-  --track: #e8e8ed;
+  --hover: #fbfcfe;
+  --text: #0d0e12;
+  --text-body: #34363d;
+  --text-2: #5c606a;
+  --text-3: #868b96;
+  --text-4: #aeb3bd;
+  --faint: #d4d7de;
+  --hairline: rgba(13, 14, 18, 0.075);
+  --track: rgba(13, 14, 18, 0.045);
 
-  /* Accents (emphasis ONLY) */
+  /* Exclusive Optical Focal Spectrum: Ice Blue -> Cobalt Blue */
+  --ice: #56ccf2;
   --accent: #0071e3;
-  --accent-link: #0066cc;
-  --accent-soft: rgba(0, 113, 227, 0.1);
+  --accent-link: #0b5ed7;
+  --accent-soft: rgba(0, 113, 227, 0.085);
   --heat: #ff6b00;
   --heat-bg: rgba(255, 107, 0, 0.1);
-  --live: #30d158;
+  --live: #24b455;
   --danger: #d70015;
-  --danger-bg: rgba(215, 0, 21, 0.09);
+  --danger-bg: rgba(215, 0, 21, 0.085);
 
   /* Typography */
-  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue",
-    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --font: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
+    "Helvetica Neue", "PingFang SC", "Hiragino Sans GB", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
 
   /* Named Radius Tiers */
   --r-pill: 999px;
@@ -44,15 +45,17 @@
   --r-panel: 22px;
   --r-hero: 26px;
 
-  /* Two-layer Apple Shadows */
-  --sh-card: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.05);
-  --sh-panel: 0 1px 3px rgba(0, 0, 0, 0.05), 0 14px 40px rgba(0, 0, 0, 0.05);
-  --sh-lift: 0 12px 32px rgba(0, 0, 0, 0.1);
-  --sh-cta: 0 20px 54px rgba(0, 113, 227, 0.24);
-  --sh-overlay: 0 2px 8px rgba(0, 0, 0, 0.1), 0 30px 80px rgba(0, 0, 0, 0.22);
+  /* Dinggao Two-Layer Shadows: Neutral Ambient + Faint Cool Transmitted Caustic */
+  --sh-card: 0 1px 2px rgba(13, 14, 18, 0.04), 0 8px 24px rgba(13, 14, 18, 0.045);
+  --sh-panel: 0 1px 3px rgba(13, 14, 18, 0.05), 0 14px 38px rgba(13, 14, 18, 0.055),
+    0 6px 24px rgba(32, 148, 250, 0.055);
+  --sh-lift: 0 12px 32px rgba(13, 14, 18, 0.09), 0 6px 22px rgba(32, 148, 250, 0.08);
+  --sh-cta: 0 14px 34px rgba(13, 14, 18, 0.22);
+  --sh-overlay: 0 2px 8px rgba(13, 14, 18, 0.08), 0 24px 64px rgba(13, 14, 18, 0.14),
+    0 10px 34px rgba(32, 148, 250, 0.13);
 
-  /* Motion */
-  --ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
+  /* Motion (Weighted Spring & Exponential Damping) */
+  --ease-spring: cubic-bezier(0.22, 1.15, 0.36, 1);
   --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
 }
 
@@ -221,7 +224,8 @@ textarea {
 }
 
 .wt-age {
-  font-size: 11.5px;
+  font-family: var(--mono);
+  font-size: 11px;
   color: var(--text-4);
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
@@ -465,15 +469,15 @@ textarea {
 }
 
 .btn-primary {
-  background: var(--accent);
+  background: var(--text);
   color: #ffffff;
   border-color: transparent;
   font-weight: 600;
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: var(--accent-link);
-  box-shadow: 0 8px 24px rgba(0, 113, 227, 0.25);
+  background: #22252d;
+  box-shadow: 0 8px 22px rgba(13, 14, 18, 0.18), 0 4px 16px rgba(32, 148, 250, 0.14);
 }
 
 .btn-dark {
@@ -1112,11 +1116,15 @@ textarea {
 .glass-popover {
   pointer-events: auto;
   border-radius: var(--r-card);
-  background: rgba(255, 255, 255, 0.8);
-  backdrop-filter: saturate(180%) blur(24px);
-  -webkit-backdrop-filter: saturate(180%) blur(24px);
-  border: 1px solid rgba(255, 255, 255, 0.65);
-  box-shadow: var(--sh-overlay);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(248, 251, 255, 0.89));
+  backdrop-filter: saturate(165%) blur(18px);
+  -webkit-backdrop-filter: saturate(165%) blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    inset 1.5px 0 0 rgba(86, 204, 242, 0.34),
+    inset -1.5px 0 0 rgba(0, 113, 227, 0.24),
+    var(--sh-overlay);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -1379,11 +1387,15 @@ textarea {
   width: 100%;
   max-width: 480px;
   border-radius: var(--r-panel);
-  background: rgba(255, 255, 255, 0.86);
-  backdrop-filter: saturate(180%) blur(24px);
-  -webkit-backdrop-filter: saturate(180%) blur(24px);
-  box-shadow: var(--sh-overlay);
-  border: 1px solid rgba(255, 255, 255, 0.7);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(248, 250, 254, 0.93));
+  backdrop-filter: saturate(165%) blur(18px);
+  -webkit-backdrop-filter: saturate(165%) blur(18px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    inset 1.5px 0 0 rgba(86, 204, 242, 0.28),
+    inset -1.5px 0 0 rgba(0, 113, 227, 0.2),
+    var(--sh-overlay);
+  border: 1px solid rgba(255, 255, 255, 0.85);
   overflow: hidden;
   transition: transform 380ms var(--ease-spring), opacity 300ms var(--ease-spring);
 }
@@ -1736,7 +1748,7 @@ textarea {
   height: 34px;
   border-radius: 50%;
   border: none;
-  background: var(--accent);
+  background: var(--text);
   color: #ffffff;
   font-size: 17px;
   font-weight: 600;
@@ -1745,11 +1757,222 @@ textarea {
   justify-content: center;
   cursor: pointer;
   flex-shrink: 0;
-  transition: transform 140ms var(--ease-out-quart), background 140ms ease, opacity 140ms ease;
+  transition: transform 180ms var(--ease-spring), background 140ms ease, box-shadow 180ms ease,
+    opacity 140ms ease;
 }
 
 .composer-send-circle:hover:not(:disabled) {
-  background: var(--accent-link);
+  background: #22252d;
+  box-shadow: 0 6px 18px rgba(13, 14, 18, 0.18), 0 2px 12px rgba(32, 148, 250, 0.22);
+}
+
+/* ============================================================================
+ * Dinggao Finalized Optical Components:
+ * 1) WebGL2 Liquid Glass Segmented Pill (.lg-seg*)
+ * 2) Precision Magnetic Vernier Effort Scale (.vernier-*)
+ * ============================================================================ */
+
+.lg-seg {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: var(--r-pill);
+  background: var(--track);
+  border: 1px solid rgba(13, 14, 18, 0.05);
+  gap: 2px;
+  overflow: visible;
+  user-select: none;
+}
+
+.lg-seg-full {
+  width: 100%;
+}
+
+.lg-seg-canvas {
+  position: absolute;
+  inset: -12px;
+  width: calc(100% + 24px);
+  height: calc(100% + 24px);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.lg-seg-fallback {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 1px 0 0 rgba(86, 204, 242, 0.35),
+    inset -1px 0 0 rgba(0, 113, 227, 0.25),
+    0 2px 6px rgba(13, 14, 18, 0.07),
+    0 4px 16px rgba(32, 148, 250, 0.14);
+  pointer-events: none;
+  z-index: 1;
+  transition: transform 340ms var(--ease-spring), width 340ms var(--ease-spring);
+}
+
+.lg-seg-item {
+  position: relative;
+  z-index: 2;
+  min-height: 34px;
+  padding: 0 15px;
+  border-radius: var(--r-pill);
+  border: none;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: color 180ms var(--ease-out-quart), transform 140ms var(--ease-spring);
+}
+
+.lg-seg-full .lg-seg-item {
+  flex: 1;
+}
+
+.lg-seg-sm .lg-seg-item {
+  min-height: 28px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+.lg-seg-item:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.lg-seg-item.active {
+  color: var(--text);
+  font-weight: 600;
+  /* Rule 5: soft legibility backdrop over moving optical glass */
+  text-shadow: 0 0 12px rgba(255, 255, 255, 0.92);
+}
+
+.lg-seg-item:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.lg-seg-sub {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-4);
+}
+
+.lg-seg-badge {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--r-pill);
+  background: var(--heat);
+  color: #ffffff;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Precision Magnetic Vernier Effort Scale */
+.vernier-wrap {
+  flex: 1;
+  min-width: 240px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.vernier-readout {
+  min-width: 78px;
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 6px;
+  font-family: var(--mono);
+  user-select: none;
+}
+
+.vernier-code {
+  font-size: 11px;
+  color: var(--text-4);
+}
+
+.vernier-val {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  letter-spacing: 0.03em;
+  min-width: 42px;
+  text-align: left;
+}
+
+.vernier-track {
+  position: relative;
+  flex: 1;
+  height: 60px;
+  border-radius: 14px;
+  background: var(--bg);
+  border: 1px solid var(--hairline);
+  cursor: ew-resize;
+  touch-action: none;
+  overflow: hidden;
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.vernier-track:hover {
+  border-color: rgba(0, 113, 227, 0.28);
+  box-shadow: 0 2px 14px rgba(32, 148, 250, 0.08);
+}
+
+.vernier-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.vernier-stops {
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  bottom: 4px;
+  height: 18px;
+  z-index: 2;
+}
+
+.vernier-stop-btn {
+  position: absolute;
+  bottom: 0;
+  transform: translateX(-50%);
+  border: none;
+  background: transparent;
+  padding: 1px 4px;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  color: var(--text-4);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 150ms ease;
+}
+
+.vernier-stop-btn:hover {
+  color: var(--text-2);
+}
+
+.vernier-stop-btn.active {
+  color: var(--accent);
+  font-weight: 600;
 }
 
 .composer-send-circle:active:not(:disabled) {

@@ -6,6 +6,7 @@ import type {
   WorkspaceDiff,
 } from "@pilot/contracts";
 import { DiffReviewPane } from "./DiffReviewPane.js";
+import { LiquidGlassSegmented } from "./LiquidGlassSegmented.js";
 
 export type RightDrawerTab = "inbox" | "diff";
 
@@ -59,33 +60,16 @@ export function RightDrawer({
   return (
     <aside className="right-drawer">
       <div className="right-drawer-head">
-        <div className="segmented" style={{ padding: 2 }}>
-          <button
-            type="button"
-            className={`seg-item ${activeTab === "inbox" ? "active" : ""}`}
-            style={{ minHeight: 28, padding: "0 12px", fontSize: 13 }}
-            onClick={() => onChangeTab("inbox")}
-          >
-            Inbox
-            {inboxTotal > 0 && (
-              <span
-                className="count-badge"
-                style={{ minWidth: 18, height: 18, fontSize: 11, marginLeft: 6, padding: "0 5px" }}
-              >
-                {inboxTotal}
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            className={`seg-item ${activeTab === "diff" ? "active" : ""}`}
-            style={{ minHeight: 28, padding: "0 12px", fontSize: 13 }}
-            onClick={() => onChangeTab("diff")}
-          >
-            Diff{diffCount > 0 ? ` · ${diffCount}` : ""}
-          </button>
-        </div>
+        <LiquidGlassSegmented
+          size="sm"
+          ariaLabel="右侧面板"
+          value={activeTab}
+          onChange={onChangeTab}
+          options={[
+            { value: "inbox", label: "Inbox", badge: inboxTotal > 0 ? inboxTotal : undefined },
+            { value: "diff", label: diffCount > 0 ? `Diff · ${diffCount}` : "Diff" },
+          ]}
+        />
 
         <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
           {activeTab === "diff" && focusedThread && diffCount > 0 && (
