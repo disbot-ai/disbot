@@ -108,6 +108,8 @@ export function App() {
   const [terminalByBinding, setTerminalByBinding] = useState<Record<string, string>>({});
 
   const socketRef = useRef<PilotSocket | null>(null);
+  const pendingEventsRef = useRef<StoredEvent[]>([]);
+  const eventFlushRafRef = useRef<number | null>(null);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
@@ -189,12 +191,67 @@ export function App() {
         setThreads((prev) => prev.filter((t) => t.id !== msg.threadId));
         setLayout((cur) => removeTabsByPredicate(cur, (tab) => tab.threadId === msg.threadId));
       } else if (msg.type === "thread.event") {
-        const tid = msg.event.threadId;
-        setEventsByThread((prev) => {
-          const list = prev[tid] ?? [];
-          if (list.some((e) => e.seq === msg.event.seq)) return prev;
-          return { ...prev, [tid]: [...list, msg.event] };
-        });
+        pendingEventsRef.current.push(msg.event);
+        if (eventFlushRafRef.current === null) {
+          eventFlushRafRef.current = window.requestAnimationFrame(() => {
+            eventFlushRafRef.current = null;
+            const batch = pendingEventsRef.current;
+            pendingEventsRef.current = [];
+            if (batch.length === 0) return;
+
+            setEventsByThread((prev) => {
+              let next: Record<string, StoredEvent[]> | null = null;
+              for (const ev of batch) {
+                const tid = ev.threadId;
+                const base = (next ?? prev)[tid] ?? [];
+                const tail = base[base.length - 1];
+
+                // Fast O(1) path: update coalesced tail delta (same seq)
+                if (tail && tail.seq === ev.seq) {
+                  if (
+                    (tail.event.type === "message.delta" &&
+                      ev.event.type === "message.delta" &&
+                      ev.event.text.length < tail.event.text.length) ||
+                    (tail.event.type === "thinking.delta" &&
+                      ev.event.type === "thinking.delta" &&
+                      ev.event.text.length < tail.event.text.length)
+                  ) {
+                    continue;
+                  }
+                  const copy = base.slice();
+                  copy[copy.length - 1] = ev;
+                  if (!next) next = { ...prev };
+                  next[tid] = copy;
+                  continue;
+                }
+
+                const existingIdx = base.findIndex((e) => e.seq === ev.seq);
+                if (existingIdx !== -1) {
+                  const existing = base[existingIdx]!;
+                  if (
+                    (existing.event.type === "message.delta" &&
+                      ev.event.type === "message.delta" &&
+                      ev.event.text.length <= existing.event.text.length) ||
+                    (existing.event.type === "thinking.delta" &&
+                      ev.event.type === "thinking.delta" &&
+                      ev.event.text.length <= existing.event.text.length)
+                  ) {
+                    continue;
+                  }
+                  const copy = base.slice();
+                  copy[existingIdx] = ev;
+                  if (!next) next = { ...prev };
+                  next[tid] = copy;
+                  continue;
+                }
+
+                if (!next) next = { ...prev };
+                next[tid] = [...base, ev];
+              }
+              return next ?? prev;
+            });
+          });
+        }
       } else if (msg.type === "approval.created") {
         setApprovals((prev) =>
           prev.some((a) => a.id === msg.approval.id) ? prev : [...prev, msg.approval],
@@ -237,7 +294,14 @@ export function App() {
       }
     });
     socketRef.current = sock;
-    return () => sock.dispose();
+    return () => {
+      if (eventFlushRafRef.current !== null) {
+        window.cancelAnimationFrame(eventFlushRafRef.current);
+        eventFlushRafRef.current = null;
+      }
+      pendingEventsRef.current = [];
+      sock.dispose();
+    };
   }, []);
 
   const openThreadIds = useMemo(() => {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   ApprovalDecision,
   ApprovalRequest,
@@ -104,6 +104,148 @@ function foldEvents(events: StoredEvent[]): TimelineBlock[] {
   return blocks;
 }
 
+function safeSliceEnd(text: string, idx: number): number {
+  if (idx <= 0) return 0;
+  if (idx >= text.length) return text.length;
+  const code = text.charCodeAt(idx - 1);
+  // Avoid splitting a UTF-16 surrogate pair (emoji / CJK ext)
+  if (code >= 0xd800 && code <= 0xdbff && idx < text.length) {
+    return idx + 1;
+  }
+  return idx;
+}
+
+/**
+ * 60Hz / 120Hz ProMotion adaptive fluid text streamer.
+ * Smooths bursty upstream chunks (e.g. 20–50 chars every ~110ms from ACP/LLM APIs)
+ * into continuous frame-paced ink flow without ever replaying already-settled history.
+ */
+const SmoothStreamText = memo(function SmoothStreamText({
+  text,
+  isStreaming,
+  showCaret = true,
+  onTick,
+}: {
+  text: string;
+  isStreaming: boolean;
+  showCaret?: boolean;
+  onTick?: () => void;
+}) {
+  const reducedMotion =
+    typeof window !== "undefined" &&
+    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+  // Never replay long historical messages on thread switch; smoothly glide new streaming messages
+  const initialLen =
+    reducedMotion || !isStreaming || text.length > 96 ? text.length : 0;
+
+  const [shownLen, setShownLen] = useState(initialLen);
+  const shownFloatRef = useRef(initialLen);
+  const targetRef = useRef(text);
+  const streamingRef = useRef(isStreaming);
+  const onTickRef = useRef(onTick);
+  const rafRef = useRef<number | null>(null);
+
+  targetRef.current = text;
+  streamingRef.current = isStreaming;
+  onTickRef.current = onTick;
+
+  useEffect(() => {
+    if (reducedMotion) {
+      shownFloatRef.current = text.length;
+      setShownLen(text.length);
+      return;
+    }
+
+    // If text shrank (e.g. reset), snap cleanly
+    if (text.length < shownFloatRef.current) {
+      shownFloatRef.current = text.length;
+      setShownLen(text.length);
+      return;
+    }
+
+    if (shownFloatRef.current >= text.length) {
+      return;
+    }
+
+    if (rafRef.current !== null) return;
+
+    let lastTime = performance.now();
+
+    const step = (now: number) => {
+      const dt = Math.min(40, Math.max(4, now - lastTime));
+      lastTime = now;
+
+      const target = targetRef.current;
+      const remaining = target.length - shownFloatRef.current;
+
+      if (remaining <= 0.05) {
+        shownFloatRef.current = target.length;
+        setShownLen(target.length);
+        onTickRef.current?.();
+        rafRef.current = null;
+        return;
+      }
+
+      const active = streamingRef.current;
+      // Adaptive velocity: glides smoothly across ~110ms chunk gaps without stalling or lagging
+      const charsPerSec = active
+        ? Math.max(48, Math.min(960, 34 + remaining * 7.4))
+        : Math.max(200, Math.min(1800, remaining * 16));
+
+      const advance = Math.max(1, (charsPerSec * dt) / 1000);
+      const nextFloat = Math.min(target.length, shownFloatRef.current + advance);
+      const nextInt = safeSliceEnd(target, Math.floor(nextFloat));
+      shownFloatRef.current = Math.max(nextFloat, nextInt);
+
+      setShownLen((prev) => (prev === nextInt ? prev : nextInt));
+      onTickRef.current?.();
+
+      if (nextInt < target.length) {
+        rafRef.current = window.requestAnimationFrame(step);
+      } else {
+        rafRef.current = null;
+      }
+    };
+
+    rafRef.current = window.requestAnimationFrame(step);
+  }, [text, isStreaming, reducedMotion]);
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
+  }, []);
+
+  const visible = shownLen >= text.length ? text : text.slice(0, shownLen);
+  const activelyFlowing = isStreaming || shownLen < text.length;
+
+  if (!activelyFlowing || visible.length === 0) {
+    return (
+      <>
+        {visible}
+        {isStreaming && showCaret && <span className="stream-caret" aria-hidden="true" />}
+      </>
+    );
+  }
+
+  const tipChars = Math.min(6, visible.length);
+  const splitIdx = safeSliceEnd(visible, Math.max(0, visible.length - tipChars));
+  const settled = visible.slice(0, splitIdx);
+  const tip = visible.slice(splitIdx);
+
+  return (
+    <>
+      {settled}
+      <span className="stream-tip-ink">{tip}</span>
+      {isStreaming && showCaret && <span className="stream-caret" aria-hidden="true" />}
+    </>
+  );
+});
+
 function firstLine(text?: string): string {
   if (!text) return "";
   const line = text.trim().split("\n")[0] ?? "";
@@ -165,14 +307,35 @@ export function AgentChatPane({
   const [turnEffort, setTurnEffort] = useState<EffortLevel>("high");
   const [zOrder, setZOrder] = useState<string[]>([]);
   const paneRef = useRef<HTMLDivElement>(null);
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const stickToBottomRef = useRef(true);
 
   const bringToFront = (bindingId: string) => {
     setZOrder((prev) => [...prev.filter((id) => id !== bindingId), bindingId]);
   };
 
+  const handleScroll = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    stickToBottomRef.current = distFromBottom < 96;
+  }, []);
+
+  const scrollToBottomIfSticky = useCallback(() => {
+    if (!stickToBottomRef.current) return;
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+  }, []);
+
   const providerInfo = providers.find((p) => p.id === thread.provider);
   const blocks = useMemo(() => foldEvents(events), [events]);
+
+  useEffect(() => {
+    stickToBottomRef.current = true;
+    const el = scrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [thread.id]);
 
   useEffect(() => {
     const def = thread.model ?? providerInfo?.defaultModel ?? providerInfo?.models[0]?.id ?? "default";
@@ -182,8 +345,8 @@ export function AgentChatPane({
   }, [thread.id, thread.provider, thread.model, providerInfo]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [blocks.length, approvals.length]);
+    scrollToBottomIfSticky();
+  }, [blocks.length, approvals.length, scrollToBottomIfSticky]);
 
   const threadModels = providerInfo?.models ?? [];
   const selectedModelObj = threadModels.find((m) => m.id === turnModel);
@@ -198,6 +361,7 @@ export function AgentChatPane({
   const submitPrompt = async () => {
     const text = prompt.trim();
     if (!text || sending) return;
+    stickToBottomRef.current = true;
     setSending(true);
     setPrompt("");
     try {
@@ -207,6 +371,16 @@ export function AgentChatPane({
       setSending(false);
     }
   };
+
+  const lastBlock = blocks[blocks.length - 1];
+  const isActivelyStreamingAssistant =
+    thread.status === "running" && lastBlock?.kind === "assistant";
+  const runningLabel =
+    lastBlock?.kind === "thinking"
+      ? "深度思考中..."
+      : lastBlock?.kind === "tool" && lastBlock.status === "running"
+        ? `执行工具 · ${lastBlock.name}...`
+        : "思考与连接中...";
 
   return (
     <div
@@ -264,7 +438,7 @@ export function AgentChatPane({
         </div>
       )}
 
-      <div className="chat-scroll">
+      <div ref={scrollRef} className="chat-scroll" onScroll={handleScroll}>
         <div className="chat-stream">
           {blocks.length === 0 && (
             <div className="chat-empty">
@@ -283,7 +457,10 @@ export function AgentChatPane({
             </div>
           )}
 
-          {blocks.map((b) => {
+          {blocks.map((b, idx) => {
+            const isTail = idx === blocks.length - 1;
+            const isBlockStreaming = thread.status === "running" && isTail;
+
             if (b.kind === "user") {
               return (
                 <div key={b.key} className="msg-user">
@@ -294,7 +471,12 @@ export function AgentChatPane({
             if (b.kind === "assistant") {
               return (
                 <div key={b.key} className="msg-assistant">
-                  {b.text}
+                  <SmoothStreamText
+                    text={b.text}
+                    isStreaming={isBlockStreaming}
+                    showCaret
+                    onTick={scrollToBottomIfSticky}
+                  />
                 </div>
               );
             }
@@ -303,7 +485,10 @@ export function AgentChatPane({
                 <details key={b.key} className="thinking-line">
                   <summary>
                     <SparkleThinIcon size={13} />
-                    <span>思考过程</span>
+                    <span>{isBlockStreaming ? "正在思考" : "思考过程"}</span>
+                    {b.text && (
+                      <span className="thinking-preview">{firstLine(b.text)}</span>
+                    )}
                     <ChevronRightIcon size={13} />
                   </summary>
                   <div
@@ -315,7 +500,12 @@ export function AgentChatPane({
                       lineHeight: 1.7,
                     }}
                   >
-                    {b.text}
+                    <SmoothStreamText
+                      text={b.text}
+                      isStreaming={isBlockStreaming}
+                      showCaret={false}
+                      onTick={scrollToBottomIfSticky}
+                    />
                   </div>
                 </details>
               );
@@ -381,19 +571,17 @@ export function AgentChatPane({
             );
           })}
 
-          {blocks.length > 0 && thread.status === "running" && (
-            <div style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 13, color: "var(--text-3)" }}>
+          {blocks.length > 0 && thread.status === "running" && !isActivelyStreamingAssistant && (
+            <div className="stream-status-row">
               <AgentAvatar
                 provider={thread.provider}
                 isPersonal={thread.kind === "personal"}
                 tone="active"
                 size="sm"
               />
-              <span>执行中...</span>
+              <span className="stream-status-text">{runningLabel}</span>
             </div>
           )}
-
-          <div ref={bottomRef} />
         </div>
       </div>
 

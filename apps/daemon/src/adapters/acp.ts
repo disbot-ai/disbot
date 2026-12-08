@@ -502,6 +502,8 @@ export class AcpAdapter implements AgentAdapter {
     const pendingPermissions = new Map<string, PendingAcpPermission>();
     let acpSessionId: string | null = opts.resumeSessionId ?? null;
     let activeTurnId = "";
+    let msgSegment = 0;
+    let thoughtSegment = 0;
     let stderrTail = "";
     let availableThoughtValues: string[] = ["low", "medium", "high", "xhigh"];
     let supportsConfigOptions = false;
@@ -640,7 +642,7 @@ export class AcpAdapter implements AgentAdapter {
             emit({
               type: "message.delta",
               turnId: activeTurnId,
-              itemId: `acp-msg-${activeTurnId}`,
+              itemId: `acp-msg-${activeTurnId}-${msgSegment}`,
               text: content.text,
             });
           }
@@ -650,11 +652,13 @@ export class AcpAdapter implements AgentAdapter {
             emit({
               type: "thinking.delta",
               turnId: activeTurnId,
-              itemId: `acp-thought-${activeTurnId}`,
+              itemId: `acp-thought-${activeTurnId}-${thoughtSegment}`,
               text: content.text,
             });
           }
         } else if (sessionUpdate === "tool_call") {
+          msgSegment += 1;
+          thoughtSegment += 1;
           emit({
             type: "tool.started",
             turnId: activeTurnId,

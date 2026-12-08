@@ -32,13 +32,35 @@ export function computeAttentionBucket(status: ThreadStatus): AttentionBucket {
 
 export class PilotDb {
   private db: DatabaseSync;
+  private stmtInsertEvent!: ReturnType<DatabaseSync["prepare"]>;
+  private stmtUpdateEventPayload!: ReturnType<DatabaseSync["prepare"]>;
+  private stmtTouchThread!: ReturnType<DatabaseSync["prepare"]>;
+  private lastDeltaRowByThread = new Map<
+    string,
+    {
+      seq: number;
+      type: "message.delta" | "thinking.delta";
+      turnId: string;
+      itemId: string;
+      text: string;
+    }
+  >();
 
   constructor(dbPath: string) {
     fs.mkdirSync(path.dirname(dbPath), { recursive: true });
     this.db = new DatabaseSync(dbPath);
     this.db.exec("PRAGMA journal_mode = WAL;");
+    this.db.exec("PRAGMA synchronous = NORMAL;");
+    this.db.exec("PRAGMA temp_store = MEMORY;");
     this.db.exec("PRAGMA foreign_keys = ON;");
     this.migrate();
+    this.stmtInsertEvent = this.db.prepare(
+      `INSERT INTO events (thread_id, ts, payload) VALUES (?, ?, ?)`,
+    );
+    this.stmtUpdateEventPayload = this.db.prepare(
+      `UPDATE events SET ts = ?, payload = ? WHERE seq = ?`,
+    );
+    this.stmtTouchThread = this.db.prepare(`UPDATE threads SET updated_at = ? WHERE id = ?`);
   }
 
   private migrate(): void {
@@ -241,15 +263,50 @@ export class PilotDb {
   }
 
   deleteThread(id: string): void {
+    this.lastDeltaRowByThread.delete(id);
     this.db.prepare(`DELETE FROM threads WHERE id = ?`).run(id);
   }
 
   appendEvent(threadId: string, event: CanonicalEvent): StoredEvent {
     const ts = Date.now();
-    const res = this.db
-      .prepare(`INSERT INTO events (thread_id, ts, payload) VALUES (?, ?, ?)`)
-      .run(threadId, ts, JSON.stringify(event));
-    this.db.prepare(`UPDATE threads SET updated_at = ? WHERE id = ?`).run(ts, threadId);
+
+    // Coalesce consecutive text/thinking deltas for the same (turnId, itemId) into one DB row
+    // so long streaming turns stay O(1) in SQLite and never overflow listEvents(limit).
+    // Note: returned StoredEvent carries only the incremental delta for low-latency WS broadcast!
+    if (event.type === "message.delta" || event.type === "thinking.delta") {
+      const prev = this.lastDeltaRowByThread.get(threadId);
+      if (
+        prev &&
+        prev.type === event.type &&
+        prev.turnId === event.turnId &&
+        prev.itemId === event.itemId
+      ) {
+        prev.text += event.text;
+        const mergedEvent: CanonicalEvent = { ...event, text: prev.text };
+        this.stmtUpdateEventPayload.run(ts, JSON.stringify(mergedEvent), prev.seq);
+        return {
+          seq: prev.seq,
+          threadId,
+          ts,
+          event: mergedEvent,
+        };
+      }
+      const res = this.stmtInsertEvent.run(threadId, ts, JSON.stringify(event));
+      const seq = Number(res.lastInsertRowid);
+      this.lastDeltaRowByThread.set(threadId, {
+        seq,
+        type: event.type,
+        turnId: event.turnId,
+        itemId: event.itemId,
+        text: event.text,
+      });
+      this.stmtTouchThread.run(ts, threadId);
+      return { seq, threadId, ts, event };
+    }
+
+    this.lastDeltaRowByThread.delete(threadId);
+    const res = this.stmtInsertEvent.run(threadId, ts, JSON.stringify(event));
+    this.stmtTouchThread.run(ts, threadId);
     return {
       seq: Number(res.lastInsertRowid),
       threadId,

@@ -2487,6 +2487,62 @@ textarea {
   line-height: 1.8;
   white-space: pre-wrap;
   word-break: break-word;
+  contain: layout style;
+}
+
+.stream-tip-ink {
+  color: color-mix(in srgb, var(--text-body) 84%, transparent);
+  transition: color 120ms ease-out;
+}
+
+.stream-caret {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 5px;
+  vertical-align: 0.14em;
+  border-radius: 50%;
+  background: var(--text-2);
+  opacity: 0.72;
+  animation: stream-caret-pulse 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes stream-caret-pulse {
+  0%, 100% {
+    opacity: 0.32;
+    transform: scale(0.86);
+  }
+  50% {
+    opacity: 0.92;
+    transform: scale(1.06);
+  }
+}
+
+.stream-status-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-3);
+}
+
+.stream-status-text {
+  background: linear-gradient(
+    90deg,
+    var(--text-3) 0%,
+    var(--text) 50%,
+    var(--text-3) 100%
+  );
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: stream-status-shimmer 2.1s linear infinite;
+}
+
+@keyframes stream-status-shimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
 }
 
 .thinking-line {
@@ -2503,6 +2559,27 @@ textarea {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  max-width: 100%;
+}
+
+.thinking-preview {
+  color: var(--text-4);
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 420px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stream-caret,
+  .stream-status-text {
+    animation: none;
+  }
+  .stream-status-text {
+    background: none;
+    color: var(--text-3);
+  }
 }
 
 .tool-line {
