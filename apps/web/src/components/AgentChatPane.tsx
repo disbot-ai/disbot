@@ -17,6 +17,8 @@ import {
   AlertIcon,
   ArrowUpIcon,
   ChevronRightIcon,
+  EffortSelect,
+  HarnessBrandIcon,
   ModelSelect,
   SparkleThinIcon,
   StopSquareIcon,
@@ -464,7 +466,14 @@ export function AgentChatPane({
           )}
 
           <div className="composer-footer">
-            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap", minWidth: 0 }}>
+              <span className="composer-harness-badge" title={`当前执行引擎：${HARNESS_LABEL[thread.provider]}`}>
+                <HarnessBrandIcon provider={thread.provider} size={14} />
+                <span>{HARNESS_LABEL[thread.provider]}</span>
+              </span>
+
+              <span className="hub-vsep" aria-hidden="true" />
+
               <ModelSelect
                 provider={thread.provider}
                 models={threadModels}
@@ -473,22 +482,12 @@ export function AgentChatPane({
                 menuDirection="up"
               />
 
-              <span className="hub-vsep" aria-hidden="true" />
-
-              <div className="effort-stepper" role="radiogroup" aria-label="Effort">
-                {efforts.map((ef) => (
-                  <button
-                    key={ef}
-                    type="button"
-                    role="radio"
-                    aria-checked={turnEffort === ef}
-                    className={`effort-step ${turnEffort === ef ? "active" : ""}`}
-                    onClick={() => setTurnEffort(ef)}
-                  >
-                    {ef === "medium" ? "med" : ef}
-                  </button>
-                ))}
-              </div>
+              <EffortSelect
+                options={efforts}
+                value={turnEffort}
+                onChange={setTurnEffort}
+                menuDirection="up"
+              />
             </div>
 
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>

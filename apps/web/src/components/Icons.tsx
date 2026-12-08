@@ -1,9 +1,202 @@
 import { useEffect, useId, useRef, useState } from "react";
-import type { ModelOption, ProviderId, SurfaceKind } from "@pilot/contracts";
+import type { EffortLevel, ModelOption, ProviderId, ProviderStatus, SurfaceKind } from "@pilot/contracts";
 
 interface IconProps {
   size?: number;
   className?: string;
+}
+
+/* ============================================================================
+ * Official AI Harness (CLI / Runtime) Brand Marks
+ * Distinct from Model marks so Harness + Model never show duplicate icons!
+ *   - Claude Code -> Official Clawd pixel mascot (#D97757)
+ *   - Codex       -> Official Codex >_ terminal cloud (indigo-blue gradient)
+ *   - Antigravity -> Official Google Antigravity multicolor arch
+ *   - DeepSeek    -> Official DeepSeek whale (#4D6BFE)
+ * ============================================================================ */
+
+/** Official Claude Code harness mascot (Clawd) */
+export function ClaudeCodeHarnessIcon({
+  size = 16,
+  colored = true,
+  className,
+}: IconProps & { colored?: boolean }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      className={className}
+      aria-hidden="true"
+    >
+      <path
+        clipRule="evenodd"
+        fillRule="evenodd"
+        d="M20.998 10.949H24v3.102h-3v3.028h-1.487V20H18v-2.921h-1.487V20H15v-2.921H9V20H7.488v-2.921H6V20H4.487v-2.921H3V14.05H0V10.95h3V5h17.998v5.949zM6 10.949h1.488V8.102H6v2.847zm10.51 0H18V8.102h-1.49v2.847z"
+        fill={colored ? "#D97757" : "currentColor"}
+      />
+    </svg>
+  );
+}
+
+/** Official OpenAI Codex harness mark (cloud with >_ terminal glyph) */
+export function CodexHarnessIcon({
+  size = 16,
+  colored = true,
+  className,
+}: IconProps & { colored?: boolean }) {
+  const uid = useId().replace(/:/g, "");
+  const gradId = `codex-grad-${uid}`;
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      className={className}
+      aria-hidden="true"
+    >
+      <path
+        clipRule="evenodd"
+        fillRule="evenodd"
+        d="M8.086.457a6.105 6.105 0 013.046-.415c1.333.153 2.521.72 3.564 1.7a.117.117 0 00.107.029c1.408-.346 2.762-.224 4.061.366l.063.03.154.076c1.357.703 2.33 1.77 2.918 3.198.278.679.418 1.388.421 2.126a5.655 5.655 0 01-.18 1.631.167.167 0 00.04.155 5.982 5.982 0 011.578 2.891c.385 1.901-.01 3.615-1.183 5.14l-.182.22a6.063 6.063 0 01-2.934 1.851.162.162 0 00-.108.102c-.255.736-.511 1.364-.987 1.992-1.199 1.582-2.962 2.462-4.948 2.451-1.583-.008-2.986-.587-4.21-1.736a.145.145 0 00-.14-.032c-.518.167-1.04.191-1.604.185a5.924 5.924 0 01-2.595-.622 6.058 6.058 0 01-2.146-1.781c-.203-.269-.404-.522-.551-.821a7.74 7.74 0 01-.495-1.283 6.11 6.11 0 01-.017-3.064.166.166 0 00.008-.074.115.115 0 00-.037-.064 5.958 5.958 0 01-1.38-2.202 5.196 5.196 0 01-.333-1.589 6.915 6.915 0 01.188-2.132c.45-1.484 1.309-2.648 2.577-3.493.282-.188.55-.334.802-.438.286-.12.573-.22.861-.304a.129.129 0 00.087-.087A6.016 6.016 0 015.635 2.31C6.315 1.464 7.132.846 8.086.457zm-.804 7.85a.848.848 0 00-1.473.842l1.694 2.965-1.688 2.848a.849.849 0 001.46.864l1.94-3.272a.849.849 0 00.007-.854l-1.94-3.393zm5.446 6.24a.849.849 0 000 1.695h4.848a.849.849 0 000-1.696h-4.848z"
+        fill={colored ? `url(#${gradId})` : "currentColor"}
+      />
+      {colored && (
+        <defs>
+          <linearGradient id={gradId} gradientUnits="userSpaceOnUse" x1="12" x2="12" y1="0" y2="24">
+            <stop stopColor="#B8AEFF" />
+            <stop offset="0.52" stopColor="#7C9FFF" />
+            <stop offset="1" stopColor="#4252FF" />
+          </linearGradient>
+        </defs>
+      )}
+    </svg>
+  );
+}
+
+const ANTIGRAVITY_ARCH_PATH =
+  "M21.751 22.607c1.34 1.005 3.35.335 1.508-1.508C17.73 15.74 18.904 1 12.037 1 5.17 1 6.342 15.74.815 21.1c-2.01 2.009.167 2.511 1.507 1.506 5.192-3.517 4.857-9.714 9.715-9.714 4.857 0 4.522 6.197 9.714 9.715z";
+
+/** Official Google Antigravity harness mark (4-color Google arch) */
+export function AntigravityHarnessIcon({
+  size = 16,
+  colored = true,
+  className,
+}: IconProps & { colored?: boolean }) {
+  const uid = useId().replace(/:/g, "");
+  const g0 = `agy-g0-${uid}`;
+  const g1 = `agy-g1-${uid}`;
+  const g2 = `agy-g2-${uid}`;
+
+  if (!colored) {
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 24 24"
+        fill="none"
+        className={className}
+        aria-hidden="true"
+      >
+        <path d={ANTIGRAVITY_ARCH_PATH} fill="currentColor" />
+      </svg>
+    );
+  }
+
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d={ANTIGRAVITY_ARCH_PATH} fill="#3186FF" />
+      <path d={ANTIGRAVITY_ARCH_PATH} fill={`url(#${g0})`} />
+      <path d={ANTIGRAVITY_ARCH_PATH} fill={`url(#${g1})`} />
+      <path d={ANTIGRAVITY_ARCH_PATH} fill={`url(#${g2})`} />
+      <defs>
+        <linearGradient id={g0} gradientUnits="userSpaceOnUse" x1="2" x2="11" y1="20" y2="11">
+          <stop stopColor="#08B962" />
+          <stop offset="1" stopColor="#08B962" stopOpacity="0" />
+        </linearGradient>
+        <linearGradient id={g1} gradientUnits="userSpaceOnUse" x1="12" x2="21" y1="2" y2="13">
+          <stop stopColor="#FC413D" />
+          <stop offset="1" stopColor="#FC413D" stopOpacity="0" />
+        </linearGradient>
+        <linearGradient id={g2} gradientUnits="userSpaceOnUse" x1="4" x2="14" y1="5" y2="14">
+          <stop stopColor="#FBBC04" />
+          <stop offset="0.72" stopColor="#FBBC04" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+    </svg>
+  );
+}
+
+/** Resolves the official Harness (CLI runtime) icon */
+export function HarnessBrandIcon({
+  provider,
+  size = 16,
+  colored = true,
+  className,
+}: {
+  provider: ProviderId;
+  size?: number;
+  colored?: boolean;
+  className?: string;
+}) {
+  if (provider === "claude") {
+    return <ClaudeCodeHarnessIcon size={size} colored={colored} className={className} />;
+  }
+  if (provider === "codex") {
+    return <CodexHarnessIcon size={size} colored={colored} className={className} />;
+  }
+  if (provider === "antigravity") {
+    return <AntigravityHarnessIcon size={size} colored={colored} className={className} />;
+  }
+  return <DeepSeekBrandIcon size={size} colored={colored} className={className} />;
+}
+
+/** Progressive 4-bar Effort reasoning meter (1=low, 2=medium, 3=high, 4=max) */
+export function EffortMeterIcon({
+  level,
+  size = 14,
+  className,
+}: {
+  level: string;
+  size?: number;
+  className?: string;
+}) {
+  const activeBars =
+    level === "low" ? 1 : level === "medium" ? 2 : level === "high" ? 3 : level === "max" ? 4 : 3;
+  const heights = [4, 7, 10, 12.5];
+  const xs = [2, 5.5, 9, 12.5];
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      className={className}
+      aria-hidden="true"
+    >
+      {heights.map((h, idx) => (
+        <rect
+          key={idx}
+          x={xs[idx]}
+          y={14 - h}
+          width="2"
+          height={h}
+          rx="0.9"
+          fill="currentColor"
+          opacity={idx < activeBars ? 1 : 0.24}
+        />
+      ))}
+    </svg>
+  );
 }
 
 /* ============================================================================
@@ -636,8 +829,210 @@ export function SurfaceKindIcon({ kind, size = 15 }: { kind: SurfaceKind; size?:
 }
 
 /* ============================================================================
- * Intent × Apple Liquid Glass Model Picker (Shows Authentic Model Brand Icons!)
+ * Intent × Apple Liquid Glass Compact 1-Row Pickers:
+ *   - HarnessSelect (Claude Code / Codex / Antigravity / DeepSeek)
+ *   - ModelSelect   (Official Foundation Model brand marks)
+ *   - EffortSelect  (Progressive 4-bar reasoning depth meter)
  * ============================================================================ */
+
+const HARNESS_NAMES: Record<ProviderId, { name: string; sub: string }> = {
+  claude: { name: "Claude Code", sub: "Anthropic CLI" },
+  codex: { name: "Codex", sub: "OpenAI CLI" },
+  antigravity: { name: "Antigravity", sub: "Google CLI" },
+  deepseek: { name: "DeepSeek", sub: "DeepSeek CLI" },
+};
+
+interface HarnessSelectProps {
+  providers: ProviderStatus[];
+  value: ProviderId;
+  onChange: (value: ProviderId) => void;
+  menuDirection?: "up" | "down";
+}
+
+export function HarnessSelect({
+  providers,
+  value,
+  onChange,
+  menuDirection = "down",
+}: HarnessSelectProps) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDocDown = (e: MouseEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("mousedown", onDocDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mousedown", onDocDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  const active = providers.find((p) => p.id === value);
+  const meta = HARNESS_NAMES[value];
+
+  return (
+    <div ref={rootRef} className="model-select-wrap">
+      <button
+        type="button"
+        className={`model-select-trigger harness-trigger ${open ? "open" : ""}`}
+        onClick={() => setOpen((v) => !v)}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        title={active?.installed ? `Harness：${meta.name} (${active.version ?? "已就绪"})` : active?.installHint ?? meta.name}
+      >
+        <HarnessBrandIcon provider={value} size={15} />
+        <span className="model-select-label">{meta.name}</span>
+        {active && !active.installed && <span className="select-uninstalled-tag">未装</span>}
+        <ChevronDownIcon size={12} className="model-select-chev" />
+      </button>
+
+      {open && (
+        <div
+          className={`model-select-menu ${menuDirection === "up" ? "up" : "down"}`}
+          style={{ minWidth: 228 }}
+          role="listbox"
+          aria-label="选择 Harness"
+        >
+          <div className="select-menu-heading">执行引擎 (Harness)</div>
+          {providers.map((p) => {
+            const info = HARNESS_NAMES[p.id];
+            const selected = p.id === value;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                role="option"
+                aria-selected={selected}
+                className={`model-select-opt ${selected ? "selected" : ""}`}
+                onClick={() => {
+                  onChange(p.id);
+                  setOpen(false);
+                }}
+              >
+                <span className="model-select-opt-left">
+                  <HarnessBrandIcon provider={p.id} size={16} />
+                  <span style={{ display: "flex", flexDirection: "column", minWidth: 0, lineHeight: 1.25 }}>
+                    <span className="model-select-opt-text" style={{ color: "var(--text)" }}>
+                      {info.name}
+                    </span>
+                    <span style={{ fontSize: 13, color: "var(--text-3)", fontWeight: 400 }}>
+                      {p.installed ? info.sub : "未安装 CLI"}
+                    </span>
+                  </span>
+                </span>
+                {selected && <CheckIcon size={14} />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const EFFORT_META: Record<string, { short: string; label: string; hint: string }> = {
+  none: { short: "Auto", label: "Auto", hint: "自动判断" },
+  low: { short: "Low", label: "Low", hint: "快速响应" },
+  medium: { short: "Med", label: "Medium", hint: "均衡推理" },
+  high: { short: "High", label: "High", hint: "深度思考" },
+  max: { short: "Max", label: "Max", hint: "极限算力" },
+};
+
+interface EffortSelectProps {
+  options: EffortLevel[];
+  value: EffortLevel;
+  onChange: (value: EffortLevel) => void;
+  menuDirection?: "up" | "down";
+}
+
+export function EffortSelect({
+  options,
+  value,
+  onChange,
+  menuDirection = "down",
+}: EffortSelectProps) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDocDown = (e: MouseEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("mousedown", onDocDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mousedown", onDocDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  const cur = EFFORT_META[value] ?? { short: value, label: value, hint: "" };
+
+  return (
+    <div ref={rootRef} className="model-select-wrap">
+      <button
+        type="button"
+        className={`model-select-trigger effort-trigger ${open ? "open" : ""}`}
+        onClick={() => setOpen((v) => !v)}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        title={`推理深度 (Effort)：${cur.label} · ${cur.hint}`}
+      >
+        <EffortMeterIcon level={value} size={14} />
+        <span className="model-select-label">{cur.short}</span>
+        <ChevronDownIcon size={12} className="model-select-chev" />
+      </button>
+
+      {open && (
+        <div
+          className={`model-select-menu ${menuDirection === "up" ? "up" : "down"}`}
+          style={{ minWidth: 196 }}
+          role="listbox"
+          aria-label="选择推理深度"
+        >
+          <div className="select-menu-heading">推理深度 (Effort)</div>
+          {options.map((ef) => {
+            const info = EFFORT_META[ef] ?? { short: ef, label: ef, hint: "" };
+            const selected = ef === value;
+            return (
+              <button
+                key={ef}
+                type="button"
+                role="option"
+                aria-selected={selected}
+                className={`model-select-opt ${selected ? "selected" : ""}`}
+                onClick={() => {
+                  onChange(ef);
+                  setOpen(false);
+                }}
+              >
+                <span className="model-select-opt-left">
+                  <EffortMeterIcon level={ef} size={14} />
+                  <span className="model-select-opt-text">{info.label}</span>
+                  {info.hint && (
+                    <span style={{ color: "var(--text-3)", fontWeight: 400 }}>{info.hint}</span>
+                  )}
+                </span>
+                {selected && <CheckIcon size={14} />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
 
 interface ModelSelectProps {
   provider: ProviderId;
@@ -703,6 +1098,7 @@ export function ModelSelect({
           className={`model-select-menu ${menuDirection === "up" ? "up" : "down"}`}
           role="listbox"
         >
+          <div className="select-menu-heading">模型 (Model)</div>
           {models.map((m) => {
             const selected = m.id === value;
             return (
