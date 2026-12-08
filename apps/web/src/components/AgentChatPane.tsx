@@ -13,6 +13,15 @@ import type {
   Thread,
 } from "@pilot/contracts";
 import { AgentAvatar, threadAvatarTone } from "./AgentAvatar.js";
+import {
+  AlertIcon,
+  ArrowUpIcon,
+  ChevronRightIcon,
+  ModelSelect,
+  SparkleThinIcon,
+  StopSquareIcon,
+  WrenchIcon,
+} from "./Icons.js";
 import { IntentSurfacePopover, type SurfaceViewState } from "./SurfaceViewport.js";
 
 const HARNESS_LABEL: Record<ProviderId, string> = {
@@ -205,7 +214,9 @@ export function AgentChatPane({
           {approvals.map((ap) => (
             <div key={ap.id} className="approval-banner">
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <span className="agent-avatar agent-avatar-sm tone-attention" aria-hidden="true">!</span>
+                <span className="agent-avatar agent-avatar-sm tone-attention" aria-hidden="true">
+                  <AlertIcon size={14} />
+                </span>
                 <strong style={{ fontSize: 15 }}>{ap.title}</strong>
               </div>
               <pre>{ap.detail}</pre>
@@ -286,7 +297,11 @@ export function AgentChatPane({
             if (b.kind === "thinking") {
               return (
                 <details key={b.key} className="thinking-line">
-                  <summary>思考过程 ▸</summary>
+                  <summary>
+                    <SparkleThinIcon size={13} />
+                    <span>思考过程</span>
+                    <ChevronRightIcon size={13} />
+                  </summary>
                   <div
                     style={{
                       whiteSpace: "pre-wrap",
@@ -314,9 +329,11 @@ export function AgentChatPane({
                               ? "tone-failed"
                               : "tone-active"
                         }`}
-                        style={{ width: 12, height: 12, borderRadius: 3 }}
+                        style={{ width: 20, height: 20, borderRadius: 6 }}
                         aria-hidden="true"
-                      />
+                      >
+                        <WrenchIcon size={12} />
+                      </span>
                       <strong>{b.name}</strong>
                       {b.inputSummary && (
                         <span className="tool-line-preview">{firstLine(b.inputSummary)}</span>
@@ -438,23 +455,16 @@ export function AgentChatPane({
           )}
 
           <div className="composer-footer">
-            <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-              <select
-                className="intent-select"
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <ModelSelect
+                provider={thread.provider}
+                models={threadModels}
                 value={turnModel}
-                onChange={(e) => setTurnModel(e.target.value)}
-                title="切换模型"
-              >
-                {threadModels.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.label}
-                  </option>
-                ))}
-                {!threadModels.some((m) => m.id === turnModel) &&
-                  turnModel !== "__custom__" &&
-                  turnModel && <option value={turnModel}>{turnModel}</option>}
-                <option value="__custom__">自定义模型...</option>
-              </select>
+                onChange={setTurnModel}
+                menuDirection="up"
+              />
+
+              <span className="hub-vsep" aria-hidden="true" />
 
               <div className="effort-stepper" role="radiogroup" aria-label="Effort">
                 {efforts.map((ef) => (
@@ -480,7 +490,7 @@ export function AgentChatPane({
                   onClick={onInterrupt}
                   title="停止生成"
                 >
-                  ■
+                  <StopSquareIcon size={12} />
                 </button>
               )}
               <button
@@ -490,7 +500,7 @@ export function AgentChatPane({
                 onClick={submitPrompt}
                 title="发送 (⌘↵)"
               >
-                ↑
+                <ArrowUpIcon size={16} />
               </button>
             </div>
           </div>

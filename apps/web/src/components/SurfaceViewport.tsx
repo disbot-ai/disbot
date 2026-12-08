@@ -10,6 +10,22 @@ import type {
 } from "@pilot/contracts";
 import { api } from "../api.js";
 import { SurfaceAvatar } from "./AgentAvatar.js";
+import {
+  ArrowLeftIcon,
+  CloseIcon,
+  ExternalLinkIcon,
+  HandControlIcon,
+  MaximizeIcon,
+  MinimizeIcon,
+  MinusIcon,
+  PipFloatIcon,
+  RefreshIcon,
+  SidebarLeftIcon,
+  SparkleThinIcon,
+  SplitHorizontalIcon,
+  StopSquareIcon,
+  SurfaceKindIcon,
+} from "./Icons.js";
 
 /**
  * 4-state Surface visibility model:
@@ -142,20 +158,20 @@ export function SurfaceLiveBody({
           <button
             type="button"
             className="icon-btn"
-            style={{ width: 26, height: 26 }}
+            style={{ width: 28, height: 28 }}
             onClick={() => onAction(binding.bindingId, { type: "back" })}
             title="后退"
           >
-            ←
+            <ArrowLeftIcon size={14} />
           </button>
           <button
             type="button"
             className="icon-btn"
-            style={{ width: 26, height: 26 }}
+            style={{ width: 28, height: 28 }}
             onClick={() => onAction(binding.bindingId, { type: "reload" })}
             title="刷新"
           >
-            ↻
+            <RefreshIcon size={14} />
           </button>
           <form
             style={{ display: "flex", flex: 1 }}
@@ -274,7 +290,8 @@ export function SurfaceLiveBody({
                   onClick={handleHandBack}
                   title="把控制权交还给 Agent 继续执行"
                 >
-                  交还 Agent
+                  <SparkleThinIcon size={13} />
+                  <span>交还 Agent</span>
                 </button>
               ) : (
                 <button
@@ -283,7 +300,8 @@ export function SurfaceLiveBody({
                   onClick={handleTakeControl}
                   title="立刻接管鼠标与键盘控制权（Take Control）"
                 >
-                  Take Control
+                  <HandControlIcon size={13} />
+                  <span>Take Control</span>
                 </button>
               )}
 
@@ -294,7 +312,7 @@ export function SurfaceLiveBody({
                   onClick={handleStopAndTakeControl}
                   title="立即停止 Agent 对当前窗口的操作（Stop）"
                 >
-                  <span style={{ fontSize: 10, lineHeight: 1 }}>■</span>
+                  <StopSquareIcon size={11} />
                   <span>Stop</span>
                 </button>
               )}
@@ -491,11 +509,11 @@ export function IntentSurfacePopover({
             <button
               type="button"
               className="icon-btn"
-              style={{ width: 26, height: 26, fontSize: 13 }}
+              style={{ width: 26, height: 26 }}
               onClick={() => onAction(binding.bindingId, { type: "focus_native" })}
               title="切到本机原生窗口"
             >
-              ↗
+              <ExternalLinkIcon size={13} />
             </button>
           )}
 
@@ -506,7 +524,8 @@ export function IntentSurfacePopover({
             onClick={onExpand}
             title="并排分屏展开"
           >
-            分屏
+            <SplitHorizontalIcon size={13} />
+            <span>分屏</span>
           </button>
 
           <button
@@ -516,17 +535,18 @@ export function IntentSurfacePopover({
             onClick={onFullscreen}
             title="全屏展开为独立应用，直接在里面工作"
           >
-            全屏
+            <MaximizeIcon size={12} />
+            <span>全屏</span>
           </button>
 
           <button
             type="button"
             className="icon-btn"
-            style={{ width: 26, height: 26, fontSize: 16 }}
+            style={{ width: 26, height: 26 }}
             onClick={onHide}
             title="缩起隐藏（再次点击顶栏 Web / CUA 可重新呼出）"
           >
-            −
+            <MinusIcon size={14} />
           </button>
         </div>
       </div>
@@ -608,10 +628,7 @@ export function FullscreenSurfaceStage({
               onClick={onToggleSidebar}
               title="展开左侧边栏"
             >
-              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <rect x="1.75" y="2.5" width="12.5" height="11" rx="2" stroke="currentColor" strokeWidth="1.35" />
-                <path d="M5.75 2.75V13.25" stroke="currentColor" strokeWidth="1.35" />
-              </svg>
+              <SidebarLeftIcon size={16} />
             </button>
           )}
           <SurfaceAvatar
@@ -639,7 +656,8 @@ export function FullscreenSurfaceStage({
               onClick={() => onAction(binding.bindingId, { type: "focus_native" })}
               title="切到本机原生窗口"
             >
-              ↗原生
+              <ExternalLinkIcon size={13} />
+              <span>原生</span>
             </button>
           )}
           <button
@@ -648,7 +666,8 @@ export function FullscreenSurfaceStage({
             onClick={onSwitchToSplit}
             title="切换为聊天+应用并排分屏"
           >
-            并排分屏
+            <SplitHorizontalIcon size={13} />
+            <span>并排分屏</span>
           </button>
           <button
             type="button"
@@ -656,7 +675,8 @@ export function FullscreenSurfaceStage({
             onClick={onSwitchToPopover}
             title="缩回可拖拽悬浮窗"
           >
-            缩成浮窗
+            <PipFloatIcon size={13} />
+            <span>缩成浮窗</span>
           </button>
           <button
             type="button"
@@ -664,7 +684,8 @@ export function FullscreenSurfaceStage({
             onClick={onExitFullscreen}
             title="退出全屏 (Esc)"
           >
-            退出全屏
+            <MinimizeIcon size={13} />
+            <span>退出全屏</span>
           </button>
         </div>
       </header>
@@ -770,8 +791,8 @@ export function SoftwareAttachModal({
       <form className="modal-sheet" onClick={(e) => e.stopPropagation()} onSubmit={handleAttach}>
         <div className="modal-head">
           <span className="modal-title">CUA · 软件浮窗</span>
-          <button type="button" className="icon-btn" onClick={onClose}>
-            ✕
+          <button type="button" className="icon-btn" onClick={onClose} title="关闭">
+            <CloseIcon size={15} />
           </button>
         </div>
 
@@ -875,7 +896,8 @@ export function SoftwareAttachModal({
                   style={{ flex: 1 }}
                   onClick={() => setSelectedAdapter(a.id)}
                 >
-                  {ADAPTER_SHORT_LABEL[a.id] ?? a.label}
+                  <SurfaceKindIcon kind={a.kind} size={14} />
+                  <span>{ADAPTER_SHORT_LABEL[a.id] ?? a.label}</span>
                 </button>
               ))}
             </div>

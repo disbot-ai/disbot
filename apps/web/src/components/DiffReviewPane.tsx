@@ -1,5 +1,6 @@
 import { Fragment, useState } from "react";
 import type { InlineReviewComment, Thread, WorkspaceDiff } from "@pilot/contracts";
+import { CloseIcon, PlusIcon, RefreshIcon } from "./Icons.js";
 
 interface DiffReviewPaneProps {
   thread: Thread;
@@ -70,7 +71,8 @@ export function DiffReviewPane({
           {thread.branch && <span style={{ color: "var(--text-3)" }}>· {thread.branch}</span>}
         </div>
         <button type="button" className="btn btn-sm" onClick={onRefresh}>
-          刷新
+          <RefreshIcon size={13} />
+          <span>刷新</span>
         </button>
       </div>
 
@@ -125,7 +127,7 @@ export function DiffReviewPane({
                                   setDraftText("");
                                 }}
                               >
-                                +
+                                <PlusIcon size={12} />
                               </button>
                             </td>
                             <td className="diff-ln">{line.oldLine ?? ""}</td>
@@ -216,10 +218,10 @@ export function DiffReviewPane({
                 <button
                   type="button"
                   className="icon-btn"
-                  style={{ width: 20, height: 20 }}
+                  style={{ width: 22, height: 22 }}
                   onClick={() => setComments((prev) => prev.filter((x) => x.id !== c.id))}
                 >
-                  ×
+                  <CloseIcon size={12} />
                 </button>
               </div>
             ))}

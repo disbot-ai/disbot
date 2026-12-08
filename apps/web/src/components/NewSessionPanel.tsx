@@ -6,6 +6,7 @@ import type {
   ProviderStatus,
 } from "@pilot/contracts";
 import { DisbotLogoMark, HarnessGlyph } from "./AgentAvatar.js";
+import { CloseIcon, FolderIcon, ModelSelect } from "./Icons.js";
 
 const HARNESS_SHORT: Record<ProviderId, string> = {
   claude: "Claude",
@@ -159,19 +160,13 @@ function IntentPromptHubForm({
           </div>
 
           <div className="hub-control-group">
-            <select
-              className="intent-select"
+            <ModelSelect
+              provider={provider}
+              models={models}
               value={model}
-              onChange={(e) => setModel(e.target.value)}
-              title="选择模型"
-            >
-              {models.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.label}
-                </option>
-              ))}
-              <option value="__custom__">自定义模型 ID...</option>
-            </select>
+              onChange={setModel}
+              menuDirection="down"
+            />
 
             <span className="hub-vsep" aria-hidden="true" />
 
@@ -215,14 +210,9 @@ function IntentPromptHubForm({
             </label>
           ) : (
             <label className="hub-dir-field" title="工作目录（自动创建独立 Git Worktree）">
-              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" style={{ color: "var(--text-3)", flexShrink: 0 }}>
-                <path
-                  d="M1.8 4.2C1.8 3.4 2.4 2.8 3.2 2.8H6.2L7.5 4.3H12.8C13.6 4.3 14.2 4.9 14.2 5.7V11.8C14.2 12.6 13.6 13.2 12.8 13.2H3.2C2.4 13.2 1.8 12.6 1.8 11.8V4.2Z"
-                  stroke="currentColor"
-                  strokeWidth="1.35"
-                  strokeLinejoin="round"
-                />
-              </svg>
+              <span style={{ color: "var(--text-3)", display: "inline-flex", flexShrink: 0 }}>
+                <FolderIcon size={15} />
+              </span>
               <input
                 value={repoRoot}
                 onChange={(e) => setRepoRoot(e.target.value)}
@@ -339,8 +329,8 @@ export function NewSessionModal({
           <span className="modal-title">
             {kind === "personal" ? "新建个人 Agent" : "新建工作区会话"}
           </span>
-          <button type="button" className="icon-btn" onClick={onClose}>
-            ✕
+          <button type="button" className="icon-btn" onClick={onClose} title="关闭">
+            <CloseIcon size={15} />
           </button>
         </div>
         <IntentPromptHubForm

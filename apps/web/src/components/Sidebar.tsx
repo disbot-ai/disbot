@@ -6,6 +6,18 @@ import {
   SurfaceAvatar,
   threadAvatarTone,
 } from "./AgentAvatar.js";
+import {
+  ChevronDownIcon,
+  ChevronRightIcon,
+  FolderIcon,
+  GitBranchIcon,
+  InboxIcon,
+  MoonIcon,
+  PlusIcon,
+  SearchIcon,
+  SidebarLeftIcon,
+  SunIcon,
+} from "./Icons.js";
 
 const HARNESS_LABEL: Record<ProviderId, string> = {
   claude: "Claude",
@@ -130,26 +142,7 @@ export function Sidebar({
             onClick={onToggleTheme}
             title={theme === "dark" ? "切换到浅色主题" : "切换到深色石墨主题"}
           >
-            {theme === "dark" ? (
-              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <circle cx="8" cy="8" r="3" stroke="currentColor" strokeWidth="1.4" />
-                <path
-                  d="M8 1.5V3M8 13V14.5M1.5 8H3M13 8H14.5M3.4 3.4L4.5 4.5M11.5 11.5L12.6 12.6M12.6 3.4L11.5 4.5M4.5 11.5L3.4 12.6"
-                  stroke="currentColor"
-                  strokeWidth="1.3"
-                  strokeLinecap="round"
-                />
-              </svg>
-            ) : (
-              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path
-                  d="M12.8 10.2A5.5 5.5 0 0 1 5.8 3.2a5.5 5.5 0 1 0 7 7Z"
-                  stroke="currentColor"
-                  strokeWidth="1.4"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            )}
+            {theme === "dark" ? <SunIcon size={16} /> : <MoonIcon size={16} />}
           </button>
 
           <button
@@ -158,21 +151,23 @@ export function Sidebar({
             onClick={onToggleCollapse}
             title="收起侧边栏"
           >
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <rect x="1.75" y="2.5" width="12.5" height="11" rx="2" stroke="currentColor" strokeWidth="1.35" />
-              <path d="M5.75 2.75V13.25" stroke="currentColor" strokeWidth="1.35" />
-            </svg>
+            <SidebarLeftIcon size={16} />
           </button>
         </div>
       </div>
 
       <div className="sidebar-search-wrap">
-        <input
-          className="sidebar-search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="搜索会话或目录..."
-        />
+        <div className="sidebar-search-box">
+          <span className="sidebar-search-icon">
+            <SearchIcon size={14} />
+          </span>
+          <input
+            className="sidebar-search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="搜索会话或目录..."
+          />
+        </div>
       </div>
 
       <div className="sidebar-scroll">
@@ -188,14 +183,7 @@ export function Sidebar({
                 className={`agent-avatar agent-avatar-sm ${inboxCount > 0 ? "tone-attention" : "tone-neutral"}`}
                 aria-hidden="true"
               >
-                <svg width="12" height="12" viewBox="0 0 16 16" fill="none">
-                  <path
-                    d="M2.2 9.5L4.1 3.5H11.9L13.8 9.5M2.2 9.5V12.5H13.8V9.5M2.2 9.5H5.8L6.8 11H9.2L10.2 9.5H13.8"
-                    stroke="currentColor"
-                    strokeWidth="1.4"
-                    strokeLinejoin="round"
-                  />
-                </svg>
+                <InboxIcon size={13} />
               </span>
               <span>Inbox</span>
             </span>
@@ -212,22 +200,22 @@ export function Sidebar({
             onClick={() => setPersonalSecOpen((v) => !v)}
           >
             <span className="orca-sec-title">
-              <span style={{ fontSize: 13, color: "var(--text-4)" }}>
-                {personalSecOpen ? "▾" : "▸"}
+              <span style={{ color: "var(--text-4)", display: "inline-flex" }}>
+                {personalSecOpen ? <ChevronDownIcon size={13} /> : <ChevronRightIcon size={13} />}
               </span>
               <span>个人 Agent</span>
             </span>
             <button
               type="button"
               className="icon-btn"
-              style={{ width: 24, height: 24, fontSize: 16 }}
+              style={{ width: 26, height: 26 }}
               onClick={(e) => {
                 e.stopPropagation();
                 onCreatePersonal();
               }}
               title="新建个人 Agent"
             >
-              +
+              <PlusIcon size={14} />
             </button>
           </div>
 
@@ -317,22 +305,22 @@ export function Sidebar({
             onClick={() => setProjectsSecOpen((v) => !v)}
           >
             <span className="orca-sec-title">
-              <span style={{ fontSize: 13, color: "var(--text-4)" }}>
-                {projectsSecOpen ? "▾" : "▸"}
+              <span style={{ color: "var(--text-4)", display: "inline-flex" }}>
+                {projectsSecOpen ? <ChevronDownIcon size={13} /> : <ChevronRightIcon size={13} />}
               </span>
               <span>项目目录</span>
             </span>
             <button
               type="button"
               className="icon-btn"
-              style={{ width: 24, height: 24, fontSize: 16 }}
+              style={{ width: 26, height: 26 }}
               onClick={(e) => {
                 e.stopPropagation();
                 onOpenNew();
               }}
               title="新建项目会话"
             >
-              +
+              <PlusIcon size={14} />
             </button>
           </div>
 
@@ -363,14 +351,9 @@ export function Sidebar({
                           whiteSpace: "nowrap",
                         }}
                       >
-                        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" style={{ color: "var(--text-3)", flexShrink: 0 }}>
-                          <path
-                            d="M1.8 4.2C1.8 3.4 2.4 2.8 3.2 2.8H6.2L7.5 4.3H12.8C13.6 4.3 14.2 4.9 14.2 5.7V11.8C14.2 12.6 13.6 13.2 12.8 13.2H3.2C2.4 13.2 1.8 12.6 1.8 11.8V4.2Z"
-                            stroke="currentColor"
-                            strokeWidth="1.35"
-                            strokeLinejoin="round"
-                          />
-                        </svg>
+                        <span style={{ color: "var(--text-3)", display: "inline-flex", flexShrink: 0 }}>
+                          <FolderIcon size={14} />
+                        </span>
                         <span>{dir.name}</span>
                       </span>
                       <button
@@ -382,7 +365,7 @@ export function Sidebar({
                           onOpenNew(dir.repoRoot);
                         }}
                       >
-                        +
+                        <PlusIcon size={14} />
                       </button>
                     </div>
 
@@ -417,8 +400,15 @@ export function Sidebar({
                             </div>
 
                             {t.branch && (
-                              <div className="orca-wt-branch" title={t.branch}>
-                                {t.branch}
+                              <div
+                                className="orca-wt-branch"
+                                title={t.branch}
+                                style={{ display: "inline-flex", alignItems: "center", gap: 5 }}
+                              >
+                                <GitBranchIcon size={12} />
+                                <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
+                                  {t.branch}
+                                </span>
                               </div>
                             )}
 
@@ -503,7 +493,8 @@ export function Sidebar({
           className="sidebar-new-btn"
           onClick={() => onOpenNew()}
         >
-          <span>+ 新会话</span>
+          <PlusIcon size={15} />
+          <span>新会话</span>
         </button>
       </div>
     </aside>

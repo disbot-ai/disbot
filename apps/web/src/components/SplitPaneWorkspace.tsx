@@ -18,6 +18,21 @@ import type { DropZone, LayoutNode, LeafPane, TabItem } from "../layoutTree.js";
 import { AgentAvatar, SurfaceAvatar, threadAvatarTone } from "./AgentAvatar.js";
 import { AgentChatPane } from "./AgentChatPane.js";
 import { DiffReviewPane } from "./DiffReviewPane.js";
+import {
+  CloseIcon,
+  ExternalLinkIcon,
+  GitDiffIcon,
+  GlobeIcon,
+  MaximizeIcon,
+  MinusIcon,
+  MonitorIcon,
+  PipFloatIcon,
+  PlusIcon,
+  SidebarLeftIcon,
+  SidebarRightIcon,
+  SplitHorizontalIcon,
+  SplitVerticalIcon,
+} from "./Icons.js";
 import { SurfaceLiveBody, type SurfaceViewState } from "./SurfaceViewport.js";
 
 function renderTabIcon(tab: TabItem, threadsById: Map<string, Thread>) {
@@ -35,7 +50,7 @@ function renderTabIcon(tab: TabItem, threadsById: Map<string, Thread>) {
   if (tab.kind === "diff") {
     return (
       <span className="agent-avatar agent-avatar-sm tone-completed" aria-hidden="true">
-        ±
+        <GitDiffIcon size={13} />
       </span>
     );
   }
@@ -296,10 +311,7 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
             onClick={props.onToggleSidebar}
             title="展开左侧边栏"
           >
-            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <rect x="1.75" y="2.5" width="12.5" height="11" rx="2" stroke="currentColor" strokeWidth="1.35" />
-              <path d="M5.75 2.75V13.25" stroke="currentColor" strokeWidth="1.35" />
-            </svg>
+            <SidebarLeftIcon size={16} />
           </button>
         )}
 
@@ -331,7 +343,7 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
                   }}
                   title="关闭标签"
                 >
-                  ×
+                  <CloseIcon size={12} />
                 </button>
               </div>
             );
@@ -340,11 +352,11 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
           <button
             type="button"
             className="icon-btn"
-            style={{ width: 28, height: 28, fontSize: 16 }}
+            style={{ width: 28, height: 28 }}
             onClick={() => props.onOpenNewInLeaf(leaf.id)}
             title="在此栏新建会话标签"
           >
-            +
+            <PlusIcon size={14} />
           </button>
         </div>
 
@@ -356,8 +368,9 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
                 className={`surface-chip ${webVisible ? "active" : ""}`}
                 onClick={() => props.onClickWeb(activeThread, leaf.id)}
                 disabled={Boolean(webAttachingByThread[activeThread.id])}
-                title="Web 栏（弹窗 ↔ 分屏展开 ↔ 隐藏）"
+                title="Web 栏（浮窗 ↔ 分屏展开 ↔ 全屏 ↔ 隐藏）"
               >
+                <GlobeIcon size={14} />
                 <span>{webAttachingByThread[activeThread.id] ? "连接中..." : "Web"}</span>
               </button>
 
@@ -365,8 +378,9 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
                 type="button"
                 className={`surface-chip ${appVisible ? "active" : ""}`}
                 onClick={() => props.onClickSoftware(activeThread, leaf.id)}
-                title="CUA 桌面软件 / 终端 SSH / 远程桌面 / 手机（浮窗 ↔ 分屏展开 ↔ 隐藏）"
+                title="CUA 桌面软件 / 终端 SSH / 远程桌面 / 手机（浮窗 ↔ 分屏展开 ↔ 全屏 ↔ 隐藏）"
               >
+                <MonitorIcon size={14} />
                 <span>CUA{appSurfaces.length > 1 ? ` · ${appSurfaces.length}` : ""}</span>
               </button>
 
@@ -377,6 +391,7 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
                   onClick={() => props.onOpenDiffInDrawer(activeThread.id)}
                   title="查看当前代码改动"
                 >
+                  <GitDiffIcon size={13} />
                   <span className="diff-stat-add tabular">+{activeDiff!.totalAdditions}</span>
                   <span className="diff-stat-del tabular">-{activeDiff!.totalDeletions}</span>
                 </button>
@@ -388,10 +403,7 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
                 onClick={() => props.onOpenNewInLeaf(leaf.id, "horizontal")}
                 title="向右分屏（新建会话）"
               >
-                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                  <rect x="1.75" y="2.5" width="12.5" height="11" rx="2" stroke="currentColor" strokeWidth="1.3" />
-                  <path d="M8 2.75V13.25" stroke="currentColor" strokeWidth="1.3" />
-                </svg>
+                <SplitHorizontalIcon size={15} />
               </button>
 
               <button
@@ -400,20 +412,16 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
                 onClick={() => props.onOpenNewInLeaf(leaf.id, "vertical")}
                 title="向下分屏（新建会话）"
               >
-                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                  <rect x="1.75" y="2.5" width="12.5" height="11" rx="2" stroke="currentColor" strokeWidth="1.3" />
-                  <path d="M2 8H14" stroke="currentColor" strokeWidth="1.3" />
-                </svg>
+                <SplitVerticalIcon size={15} />
               </button>
 
               <button
                 type="button"
                 className="icon-btn"
-                style={{ fontSize: 16 }}
                 onClick={() => props.onToggleLeafCollapse(leaf.id)}
-                title="缩起成 50px 竖轨"
+                title="缩起成 52px 竖轨"
               >
-                −
+                <MinusIcon size={15} />
               </button>
             </>
           )}
@@ -426,7 +434,8 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
                 onClick={() => props.onFullscreenSurface(activeThread.id, activeBinding.bindingId)}
                 title="全屏展开为独立应用，直接在里面工作"
               >
-                全屏展开
+                <MaximizeIcon size={13} />
+                <span>全屏展开</span>
               </button>
 
               {(activeBinding.kind === "browser" || activeBinding.kind === "desktop") && (
@@ -438,7 +447,8 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
                   }
                   title="切到本机原生窗口"
                 >
-                  ↗原生
+                  <ExternalLinkIcon size={13} />
+                  <span>原生</span>
                 </button>
               )}
 
@@ -448,7 +458,8 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
                 onClick={() => props.onShrinkSurfaceToPopover(activeBinding.bindingId)}
                 title="缩回所属 AI 聊天框内的可拖拽浮窗"
               >
-                缩成浮窗
+                <PipFloatIcon size={13} />
+                <span>缩成浮窗</span>
               </button>
 
               <button
@@ -471,10 +482,7 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
               onClick={props.onToggleRightDrawer}
               title="展开右侧 Inbox / Diff 面板"
             >
-              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <rect x="1.75" y="2.5" width="12.5" height="11" rx="2" stroke="currentColor" strokeWidth="1.35" />
-                <path d="M10.25 2.75V13.25" stroke="currentColor" strokeWidth="1.35" />
-              </svg>
+              <SidebarRightIcon size={16} />
               {inboxCount > 0 && (
                 <span
                   style={{

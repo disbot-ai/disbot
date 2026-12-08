@@ -7,6 +7,7 @@ import type {
 } from "@pilot/contracts";
 import { AgentAvatar, threadAvatarTone } from "./AgentAvatar.js";
 import { DiffReviewPane } from "./DiffReviewPane.js";
+import { AlertIcon, GitDiffIcon, InboxIcon, SidebarRightIcon } from "./Icons.js";
 
 export type RightDrawerTab = "inbox" | "diff";
 
@@ -59,9 +60,10 @@ export function RightDrawer({
           <button
             type="button"
             className={`intent-seg-item ${activeTab === "inbox" ? "active" : ""}`}
-            style={{ height: 28, padding: "0 12px" }}
+            style={{ height: 30, padding: "0 12px" }}
             onClick={() => onChangeTab("inbox")}
           >
+            <InboxIcon size={14} />
             <span>Inbox</span>
             {inboxTotal > 0 && <span className="count-pill">{inboxTotal}</span>}
           </button>
@@ -69,9 +71,10 @@ export function RightDrawer({
           <button
             type="button"
             className={`intent-seg-item ${activeTab === "diff" ? "active" : ""}`}
-            style={{ height: 28, padding: "0 12px" }}
+            style={{ height: 30, padding: "0 12px" }}
             onClick={() => onChangeTab("diff")}
           >
+            <GitDiffIcon size={14} />
             <span>Diff{diffCount > 0 ? ` · ${diffCount}` : ""}</span>
           </button>
         </div>
@@ -93,10 +96,7 @@ export function RightDrawer({
             onClick={onClose}
             title="收起右侧面板"
           >
-            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <rect x="1.75" y="2.5" width="12.5" height="11" rx="2" stroke="currentColor" strokeWidth="1.35" />
-              <path d="M10.25 2.75V13.25" stroke="currentColor" strokeWidth="1.35" />
-            </svg>
+            <SidebarRightIcon size={16} />
           </button>
         </div>
       </div>
@@ -151,7 +151,9 @@ export function RightDrawer({
                         >
                           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
                             <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-                              <span className="agent-avatar agent-avatar-sm tone-attention" aria-hidden="true">!</span>
+                              <span className="agent-avatar agent-avatar-sm tone-attention" aria-hidden="true">
+                                <AlertIcon size={14} />
+                              </span>
                               <strong style={{ fontSize: 15, color: "var(--text)" }}>{ap.title}</strong>
                             </div>
                             <button

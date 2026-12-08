@@ -16,6 +16,7 @@ import type {
   WsServerMessage,
 } from "@pilot/contracts";
 import { api, PilotSocket } from "./api.js";
+import { SidebarLeftIcon, SidebarRightIcon } from "./components/Icons.js";
 import { NewSessionModal, NewSessionPanel } from "./components/NewSessionPanel.js";
 import { RightDrawer, type RightDrawerTab } from "./components/RightDrawer.js";
 import { Sidebar } from "./components/Sidebar.js";
@@ -539,10 +540,7 @@ export function App() {
                     onClick={() => setSidebarCollapsed(false)}
                     title="展开左侧边栏"
                   >
-                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                      <rect x="1.75" y="2.5" width="12.5" height="11" rx="2" stroke="currentColor" strokeWidth="1.35" />
-                      <path d="M5.75 2.75V13.25" stroke="currentColor" strokeWidth="1.35" />
-                    </svg>
+                    <SidebarLeftIcon size={16} />
                   </button>
                 )}
               </div>
@@ -556,10 +554,7 @@ export function App() {
                     onClick={() => setRightDrawerOpen(true)}
                     title="展开右侧 Inbox / Diff 面板"
                   >
-                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                      <rect x="1.75" y="2.5" width="12.5" height="11" rx="2" stroke="currentColor" strokeWidth="1.35" />
-                      <path d="M10.25 2.75V13.25" stroke="currentColor" strokeWidth="1.35" />
-                    </svg>
+                    <SidebarRightIcon size={16} />
                     {inboxCount > 0 && (
                       <span
                         style={{
