@@ -260,11 +260,44 @@ export function SurfaceLiveBody({
           </div>
         )}
 
+        {/* Ego-Lite AI Control Overlay: Flowing Prismatic Perimeter + Breathing Aura + Telemetry Scan + Agent Cursor */}
+        <div
+          className={`surf-ai-overlay ${!isHuman ? "active" : ""} ${!isHuman && isAgentRunning ? "running" : ""}`}
+          aria-hidden="true"
+        >
+          <div className="surf-ai-aura" />
+          <div className="surf-ai-frame" />
+          {!isHuman && <div className="surf-ai-scan" />}
+          {!isHuman && (
+            <div className={`surf-ai-cursor ${compact ? "compact" : ""}`}>
+              <svg
+                className="surf-ai-cursor-pointer"
+                width="18"
+                height="18"
+                viewBox="0 0 18 18"
+                fill="none"
+              >
+                <path
+                  d="M3.2 2.4L14.8 8.9L9.4 10.3L7.2 15.4L3.2 2.4Z"
+                  fill="currentColor"
+                  stroke="#ffffff"
+                  strokeWidth="1.35"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              <span className="surf-ai-cursor-pill">
+                <span className="surf-ai-cursor-dot" />
+                <span>{isAgentRunning ? "Agent 正在操作..." : "Agent 控制中"}</span>
+              </span>
+            </div>
+          )}
+        </div>
+
         {/* Grok Bot / Ego-Lite Floating Contention Control HUD: Take Control & Stop */}
         <div
           className={`surf-hud-wrap ${compact ? "compact" : ""} ${binding.renderMode === "terminal" ? "above-term" : ""}`}
         >
-          <div className={`surf-hud ${compact ? "compact" : ""}`}>
+          <div className={`surf-hud ${compact ? "compact" : ""} ${!isHuman ? "ai-active" : ""}`}>
             <span className="hud-status">
               <span className={`hud-dot ${isHuman ? "hud-dot-human" : "hud-dot-live"}`} />
               <span>
@@ -471,7 +504,7 @@ export function IntentSurfacePopover({
 
   return (
     <div
-      className={`intent-popover ${interacting ? "interacting" : ""}`}
+      className={`intent-popover ${interacting ? "interacting" : ""} ${!needsHuman ? "ai-controlled" : ""}`}
       style={{
         left: box.x,
         top: box.y,

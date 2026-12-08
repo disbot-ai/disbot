@@ -287,6 +287,8 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
   const appVisible = appSurfaces.some(
     (s) => (surfaceStateByBinding[s.bindingId] ?? "popover") !== "hidden",
   );
+  const webAiLive = browserSurfaces.some((s) => s.controlOwner === "agent");
+  const appAiLive = appSurfaces.some((s) => s.controlOwner === "agent");
   const hasDiff = Boolean(activeDiff && activeDiff.files.length > 0);
 
   return (
@@ -372,6 +374,7 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
               >
                 <GlobeIcon size={14} />
                 <span>{webAttachingByThread[activeThread.id] ? "连接中..." : "Web"}</span>
+                {webAiLive && <span className="surface-chip-live-dot" aria-hidden="true" />}
               </button>
 
               <button
@@ -382,6 +385,7 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
               >
                 <MonitorIcon size={14} />
                 <span>CUA{appSurfaces.length > 1 ? ` · ${appSurfaces.length}` : ""}</span>
+                {appAiLive && <span className="surface-chip-live-dot" aria-hidden="true" />}
               </button>
 
               {hasDiff && (

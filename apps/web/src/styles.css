@@ -9,47 +9,60 @@
  * 5. Calibrated explicit transitions (180ms cubic-bezier(0.22, 1, 0.36, 1), never `transition: all`)
  * ============================================================================ */
 
+@property --ai-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
 :root {
   color-scheme: light;
 
-  /* Light Alabaster & Cool Architectural Silver */
-  --bg: #fafafa;
-  --sidebar: #f3f3f6;
-  --surface: #ffffff;
+  /* Light Alabaster & Cool Architectural Silver Tech Gradient */
+  --bg: #f1f3f8;
+  --sidebar: rgba(242, 244, 249, 0.86);
+  --surface: rgba(255, 255, 255, 0.88);
   --surface-elevated: #ffffff;
-  --popover: #f4f4f7;
-  --muted: #eaeaf0;
-  --hover: rgba(15, 15, 22, 0.048);
-  --active-row: rgba(15, 15, 22, 0.075);
-  --border: rgba(15, 15, 22, 0.095);
-  --border-subtle: rgba(15, 15, 22, 0.055);
-  --border-strong: rgba(15, 15, 22, 0.2);
-  --rim-top: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --popover: #f4f5fa;
+  --muted: #e6e9f2;
+  --hover: rgba(15, 20, 34, 0.05);
+  --active-row: rgba(15, 20, 34, 0.08);
+  --border: rgba(15, 20, 34, 0.095);
+  --border-subtle: rgba(15, 20, 34, 0.055);
+  --border-strong: rgba(15, 20, 34, 0.2);
+  --rim-top: inset 0 1px 0 rgba(255, 255, 255, 0.9);
 
   /* Ink Hierarchy (WCAG AA+ contrast) */
-  --text: #0b0b0e;
-  --text-body: #202026;
-  --text-2: #52525e;
-  --text-3: #6e6e7c;
-  --text-4: #9a9aa8;
+  --text: #0b0d12;
+  --text-body: #1f222b;
+  --text-2: #4e5363;
+  --text-3: #6a7082;
+  --text-4: #969cae;
 
   /* Sole Brand Jewel: Cinnabar Vermilion Chinese Knot */
   --knot-red: #d4382c;
   --knot-fg: #ffffff;
 
-  /* Monochrome White / Graphite / Gradient-Grey Interactive Tokens */
-  --primary: #141418;
-  --primary-hover: #08080a;
-  --primary-fg: #ffffff;
-  --primary-soft: rgba(20, 20, 24, 0.07);
+  /* Ego-Lite AI Control Tech Glow Spectrum (Ice-Blue / Electric-Silver) */
+  --ai-glow: #3b82f6;
+  --ai-glow-bright: #93c5fd;
+  --ai-glow-indigo: #6366f1;
+  --ai-glow-soft: rgba(59, 130, 246, 0.16);
 
-  --stage-glow: radial-gradient(
-    ellipse 78% 48% at 50% -14%,
-    rgba(15, 15, 24, 0.055) 0%,
-    rgba(15, 15, 24, 0.015) 48%,
-    transparent 74%
-  );
-  --grad-workbench: linear-gradient(180deg, #ffffff 0%, #f8f8fb 100%);
+  /* Monochrome White / Graphite / Gradient-Grey Interactive Tokens */
+  --primary: #14161c;
+  --primary-hover: #08090c;
+  --primary-fg: #ffffff;
+  --primary-soft: rgba(20, 22, 28, 0.075);
+
+  --bg-gradient:
+    radial-gradient(ellipse 84% 56% at 50% -14%, rgba(156, 186, 242, 0.34) 0%, rgba(196, 210, 238, 0.14) 44%, transparent 72%),
+    radial-gradient(ellipse 52% 46% at 88% 92%, rgba(164, 184, 228, 0.26) 0%, transparent 66%),
+    radial-gradient(ellipse 46% 44% at 10% 82%, rgba(212, 220, 238, 0.36) 0%, transparent 64%),
+    linear-gradient(162deg, #f8f9fd 0%, #eef1f7 52%, #e4e8f2 100%);
+  --sidebar-gradient: linear-gradient(180deg, rgba(246, 247, 252, 0.92) 0%, rgba(235, 238, 246, 0.95) 100%);
+  --stage-glow: var(--bg-gradient);
+  --grad-workbench: linear-gradient(180deg, rgba(255, 255, 255, 0.88) 0%, rgba(247, 248, 252, 0.84) 100%);
   --grad-card: linear-gradient(180deg, rgba(255, 255, 255, 0.92) 0%, rgba(246, 246, 250, 0.92) 100%);
   --grad-active: linear-gradient(180deg, #ffffff 0%, #ededf3 100%);
   --grad-pill: linear-gradient(180deg, #ffffff 0%, #eeeef3 100%);
@@ -173,42 +186,49 @@
 [data-theme="dark"] {
   color-scheme: dark;
 
-  /* Ganbei Cloud Deep Obsidian-Graphite + Silver Luminance */
-  --bg: #0a0a0c;
-  --sidebar: #0e0e11;
-  --surface: #131317;
-  --surface-elevated: #17171d;
-  --popover: #16161c;
-  --muted: #1c1c23;
-  --hover: rgba(255, 255, 255, 0.045);
-  --active-row: rgba(255, 255, 255, 0.08);
-  --border: rgba(255, 255, 255, 0.085);
-  --border-subtle: rgba(255, 255, 255, 0.05);
-  --border-strong: rgba(255, 255, 255, 0.18);
-  --rim-top: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  /* Ganbei Cloud × Ego-Lite Deep Titanium-Obsidian Tech Gradient */
+  --bg: #090b10;
+  --sidebar: rgba(15, 17, 23, 0.88);
+  --surface: rgba(20, 22, 30, 0.88);
+  --surface-elevated: #171a24;
+  --popover: #151822;
+  --muted: #1d212e;
+  --hover: rgba(215, 228, 255, 0.055);
+  --active-row: rgba(215, 228, 255, 0.09);
+  --border: rgba(215, 228, 255, 0.095);
+  --border-subtle: rgba(215, 228, 255, 0.055);
+  --border-strong: rgba(215, 228, 255, 0.2);
+  --rim-top: inset 0 1px 0 rgba(255, 255, 255, 0.11);
 
-  --text: #f6f6f9;
-  --text-body: #e2e2ea;
-  --text-2: #a4a4b2;
-  --text-3: #767686;
-  --text-4: #50505e;
+  --text: #f5f7fc;
+  --text-body: #dfe4f0;
+  --text-2: #9fa8be;
+  --text-3: #717a91;
+  --text-4: #4d5569;
 
   --knot-red: #dc4336;
   --knot-fg: #ffffff;
 
-  /* Pure Pearl-White Primary + Soft Silver-Grey Gradients */
-  --primary: #f6f6f9;
-  --primary-hover: #ffffff;
-  --primary-fg: #09090b;
-  --primary-soft: rgba(255, 255, 255, 0.085);
+  /* Ego-Lite AI Control Tech Glow Spectrum */
+  --ai-glow: #58a6ff;
+  --ai-glow-bright: #d8ecff;
+  --ai-glow-indigo: #7c8cff;
+  --ai-glow-soft: rgba(88, 166, 255, 0.2);
 
-  --stage-glow: radial-gradient(
-    ellipse 76% 48% at 50% -14%,
-    rgba(255, 255, 255, 0.075) 0%,
-    rgba(255, 255, 255, 0.022) 45%,
-    transparent 74%
-  );
-  --grad-workbench: linear-gradient(180deg, #18181f 0%, #121217 100%);
+  /* Pure Pearl-White Primary + Cool Silver-Slate Gradients */
+  --primary: #f5f7fc;
+  --primary-hover: #ffffff;
+  --primary-fg: #090b10;
+  --primary-soft: rgba(215, 228, 255, 0.09);
+
+  --bg-gradient:
+    radial-gradient(ellipse 88% 58% at 50% -14%, rgba(140, 178, 245, 0.16) 0%, rgba(110, 145, 215, 0.06) 44%, transparent 74%),
+    radial-gradient(ellipse 56% 50% at 88% 92%, rgba(115, 142, 210, 0.12) 0%, transparent 66%),
+    radial-gradient(ellipse 48% 46% at 10% 82%, rgba(190, 210, 248, 0.075) 0%, transparent 64%),
+    linear-gradient(160deg, #12151e 0%, #0b0d13 48%, #07080c 100%);
+  --sidebar-gradient: linear-gradient(180deg, rgba(20, 23, 32, 0.92) 0%, rgba(12, 14, 20, 0.96) 56%, rgba(9, 10, 15, 0.98) 100%);
+  --stage-glow: var(--bg-gradient);
+  --grad-workbench: linear-gradient(180deg, rgba(26, 29, 39, 0.84) 0%, rgba(16, 18, 26, 0.88) 100%);
   --grad-card: linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0%, rgba(255, 255, 255, 0.015) 100%);
   --grad-active: linear-gradient(180deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.045) 100%);
   --grad-pill: linear-gradient(180deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.04) 100%);
@@ -452,7 +472,7 @@ textarea {
   display: flex;
   width: 100%;
   height: 100%;
-  background: var(--bg);
+  background: var(--bg-gradient);
   overflow: hidden;
 }
 
@@ -463,7 +483,7 @@ textarea {
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: var(--sidebar);
+  background: var(--sidebar-gradient);
   border-right: 1px solid var(--border-subtle);
   user-select: none;
 }
@@ -1256,7 +1276,7 @@ textarea {
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: var(--bg);
+  background: transparent;
   position: relative;
 }
 
@@ -1328,7 +1348,7 @@ textarea {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  background: var(--bg);
+  background: transparent;
   position: relative;
   overflow: hidden;
 }
@@ -1340,7 +1360,9 @@ textarea {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  background: var(--bg);
+  background: color-mix(in srgb, var(--bg) 52%, transparent);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
   border-bottom: 1px solid var(--border-subtle);
   flex-shrink: 0;
   z-index: 5;
@@ -1462,6 +1484,15 @@ textarea {
   color: var(--text);
 }
 
+.surface-chip-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ai-glow);
+  box-shadow: 0 0 8px var(--ai-glow);
+  animation: ai-dot-pulse 1.8s ease-in-out infinite;
+}
+
 .pane-body {
   flex: 1;
   min-width: 0;
@@ -1529,7 +1560,8 @@ textarea {
   align-items: center;
   justify-content: center;
   padding: 48px 36px 76px;
-  background: var(--stage-glow), var(--bg);
+  background: transparent;
+  position: relative;
 }
 
 .prompt-hub-inner {
@@ -1575,6 +1607,8 @@ textarea {
   border-radius: var(--r-xl);
   border: 1px solid var(--border);
   background: var(--glass-cta-aura), var(--grad-workbench);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
   box-shadow: var(--rim-top), var(--sh-workbench);
   overflow: visible;
   display: flex;
@@ -1763,7 +1797,7 @@ textarea {
   min-height: 0;
   overflow-y: auto;
   padding: 28px 28px 30px;
-  background: var(--stage-glow), var(--bg);
+  background: transparent;
 }
 
 .chat-stream {
@@ -2015,6 +2049,15 @@ textarea {
   flex-direction: column;
   min-width: 300px;
   min-height: 220px;
+  transition: box-shadow 260ms var(--ease), border-color 260ms var(--ease);
+}
+
+.intent-popover.ai-controlled {
+  border-color: color-mix(in srgb, var(--ai-glow) 56%, transparent);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--ai-glow) 34%, transparent),
+    0 0 36px -4px color-mix(in srgb, var(--ai-glow) 38%, transparent),
+    var(--sh-overlay);
 }
 
 .intent-popover.interacting {
@@ -2176,6 +2219,165 @@ textarea {
   overflow: hidden;
 }
 
+/* ============================================================================
+ * Ego-Lite Signature AI Control Tech Motion System
+ * - Rotating luminous ice-blue/silver perimeter frame (GPU @property --ai-angle)
+ * - Soft breathing inner halo aura + delicate telemetry scan line
+ * - Visible glowing AI agent cursor + live action pill
+ * ============================================================================ */
+
+.surf-ai-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9;
+  opacity: 0;
+  transition: opacity 280ms var(--ease);
+}
+
+.surf-ai-overlay.active {
+  opacity: 1;
+}
+
+.surf-ai-frame {
+  position: absolute;
+  inset: 0;
+  padding: 2px;
+  border-radius: inherit;
+  background: conic-gradient(
+    from var(--ai-angle),
+    rgba(88, 166, 255, 0.14) 0deg,
+    rgba(88, 166, 255, 0.85) 55deg,
+    rgba(220, 238, 255, 0.96) 95deg,
+    rgba(124, 140, 255, 0.82) 140deg,
+    rgba(88, 166, 255, 0.14) 205deg,
+    rgba(88, 166, 255, 0.1) 280deg,
+    rgba(147, 197, 253, 0.65) 330deg,
+    rgba(88, 166, 255, 0.14) 360deg
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  animation: ai-border-orbit 4.4s linear infinite;
+}
+
+.surf-ai-overlay.running .surf-ai-frame {
+  animation-duration: 2.6s;
+}
+
+.surf-ai-aura {
+  position: absolute;
+  inset: 0;
+  box-shadow:
+    inset 0 0 26px rgba(88, 166, 255, 0.24),
+    inset 0 0 72px rgba(124, 140, 255, 0.12);
+  animation: ai-aura-breathe 3.4s ease-in-out infinite;
+}
+
+.surf-ai-overlay.running .surf-ai-aura {
+  box-shadow:
+    inset 0 0 34px rgba(88, 166, 255, 0.34),
+    inset 0 0 92px rgba(124, 140, 255, 0.16);
+  animation-duration: 2.1s;
+}
+
+.surf-ai-scan {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 76px;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(130, 190, 255, 0.08) 72%,
+    rgba(216, 236, 255, 0.28) 98%,
+    transparent 100%
+  );
+  animation: ai-scan-sweep 5.8s ease-in-out infinite;
+}
+
+.surf-ai-cursor {
+  position: absolute;
+  top: 34%;
+  left: 54%;
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 5px;
+  filter: drop-shadow(0 6px 16px rgba(88, 166, 255, 0.45));
+  animation: ai-cursor-glide 7.5s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+.surf-ai-cursor.compact {
+  top: 12%;
+  left: 22%;
+}
+
+.surf-ai-cursor-pointer {
+  color: #7cc0ff;
+  flex-shrink: 0;
+  transform: translate(-2px, -2px);
+}
+
+.surf-ai-cursor-pill {
+  margin-top: 12px;
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  border: 1px solid rgba(155, 208, 255, 0.45);
+  background: linear-gradient(180deg, rgba(24, 34, 54, 0.88) 0%, rgba(13, 19, 32, 0.94) 100%);
+  box-shadow: inset 0 1px 0 rgba(216, 236, 255, 0.36), 0 8px 22px rgba(0, 0, 0, 0.45);
+  color: #edf5ff;
+  font-size: 13px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.surf-ai-cursor-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #67b4ff;
+  box-shadow: 0 0 8px #67b4ff;
+  animation: ai-dot-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes ai-border-orbit {
+  from { --ai-angle: 0deg; }
+  to { --ai-angle: 360deg; }
+}
+
+@keyframes ai-aura-breathe {
+  0%, 100% { opacity: 0.68; }
+  50% { opacity: 1; }
+}
+
+@keyframes ai-scan-sweep {
+  0% { transform: translateY(-90px); opacity: 0; }
+  12% { opacity: 0.72; }
+  88% { opacity: 0.55; }
+  100% { transform: translateY(720px); opacity: 0; }
+}
+
+@keyframes ai-cursor-glide {
+  0%, 100% { transform: translate(0, 0); }
+  25% { transform: translate(-46px, 28px); }
+  52% { transform: translate(34px, 46px); }
+  78% { transform: translate(54px, -18px); }
+}
+
+@keyframes ai-dot-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.78); }
+}
+
 /* Grok Bot / Ego-Lite Floating Take Control + Stop Pill HUD */
 .surf-hud-wrap {
   position: absolute;
@@ -2211,6 +2413,15 @@ textarea {
   -webkit-backdrop-filter: blur(26px) saturate(200%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 -1px 0 rgba(255, 255, 255, 0.08),
     var(--sh-overlay);
+  transition: border-color 240ms var(--ease), box-shadow 240ms var(--ease);
+}
+
+.surf-hud.ai-active {
+  border-color: color-mix(in srgb, var(--ai-glow) 52%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(200, 228, 255, 0.36),
+    0 0 26px -4px color-mix(in srgb, var(--ai-glow) 36%, transparent),
+    var(--sh-overlay);
 }
 
 .surf-hud.compact {
@@ -2235,12 +2446,26 @@ textarea {
   height: 8px;
   border-radius: 50%;
   flex-shrink: 0;
+  position: relative;
 }
 
 .hud-dot-live {
-  background: var(--primary);
-  box-shadow: 0 0 0 3px var(--primary-soft);
-  animation: hud-pulse 1.6s ease-in-out infinite;
+  background: var(--ai-glow);
+  box-shadow: 0 0 10px var(--ai-glow);
+}
+
+.hud-dot-live::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ai-glow);
+  animation: hud-ripple 1.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes hud-ripple {
+  0% { transform: scale(0.7); opacity: 0.9; }
+  100% { transform: scale(2.1); opacity: 0; }
 }
 
 .hud-dot-human {
