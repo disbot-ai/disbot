@@ -270,7 +270,6 @@ export class ClaudeCodeAdapter implements AgentAdapter {
       async sendPrompt(prompt: string, turnId: string, _turnOpts?: PromptTurnOptions) {
         activeTurnId = turnId;
         turnCompleted = false;
-        emit({ type: "turn.started", turnId, prompt });
         const payload = {
           type: "user",
           message: {

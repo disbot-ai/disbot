@@ -739,8 +739,16 @@ export class AcpAdapter implements AgentAdapter {
 
     syncConfigOptionsMeta(newRes?.configOptions);
 
-    // 3. Apply initial model, thought_level, and mode if requested
-    let currentModel = opts.model;
+    // Capture server-reported initial model & thought_level so we skip redundant RPCs on turn 1
+    const serverInitialModel = newRes?.configOptions?.find(
+      (c) => c.category === "model" || c.id === "model",
+    )?.currentValue;
+    const serverInitialThought = newRes?.configOptions?.find(
+      (c) => c.category === "thought_level" || c.id === "thought_level",
+    )?.currentValue;
+
+    // 3. Apply initial model, thought_level, and mode only when differing from server default
+    let currentModel = opts.model ?? serverInitialModel;
     let currentEffort = opts.effort;
 
     const applyModel = async (modelId: string | undefined) => {
@@ -784,10 +792,11 @@ export class AcpAdapter implements AgentAdapter {
       if (res?.configOptions) syncConfigOptionsMeta(res.configOptions);
     };
 
-    if (currentModel && currentModel !== "default") {
+    if (currentModel && currentModel !== "default" && currentModel !== serverInitialModel) {
       await applyModel(currentModel);
     }
-    if (currentEffort && currentEffort !== "none") {
+    const desiredThought = resolveThoughtLevel(currentEffort);
+    if (desiredThought && desiredThought !== serverInitialThought) {
       await applyEffort(currentEffort);
     }
     const acpMode = mapPermissionModeToAcp(opts.permissionMode);
@@ -810,6 +819,7 @@ export class AcpAdapter implements AgentAdapter {
       provider: providerId,
       async sendPrompt(prompt: string, turnId: string, turnOpts?: PromptTurnOptions) {
         if (!acpSessionId) throw new Error(`${providerId} ACP session not initialized`);
+        activeTurnId = turnId;
         if (turnOpts?.model && turnOpts.model !== currentModel && turnOpts.model !== "default") {
           currentModel = turnOpts.model;
           await applyModel(turnOpts.model);
@@ -818,8 +828,6 @@ export class AcpAdapter implements AgentAdapter {
           currentEffort = turnOpts.effort;
           await applyEffort(turnOpts.effort);
         }
-        activeTurnId = turnId;
-        emit({ type: "turn.started", turnId, prompt });
         try {
           const res = await callRpc<{
             stopReason?: string;

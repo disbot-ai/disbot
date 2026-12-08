@@ -24,6 +24,7 @@ import {
   StopSquareIcon,
   WrenchIcon,
 } from "./Icons.js";
+import { MarkdownContent } from "./MarkdownContent.js";
 import { IntentSurfacePopover, type SurfaceViewState } from "./SurfaceViewport.js";
 
 const HARNESS_LABEL: Record<ProviderId, string> = {
@@ -107,27 +108,39 @@ function foldEvents(events: StoredEvent[]): TimelineBlock[] {
 function safeSliceEnd(text: string, idx: number): number {
   if (idx <= 0) return 0;
   if (idx >= text.length) return text.length;
-  const code = text.charCodeAt(idx - 1);
+  let end = idx;
+  const code = text.charCodeAt(end - 1);
   // Avoid splitting a UTF-16 surrogate pair (emoji / CJK ext)
-  if (code >= 0xd800 && code <= 0xdbff && idx < text.length) {
-    return idx + 1;
+  if (code >= 0xd800 && code <= 0xdbff && end < text.length) {
+    end += 1;
   }
-  return idx;
+  // Avoid landing between paired Markdown delimiters (** or ~~ or ```) for 1 frame
+  if (
+    end < text.length &&
+    ((text[end - 1] === "*" && text[end] === "*") ||
+      (text[end - 1] === "~" && text[end] === "~") ||
+      (text[end - 1] === "`" && text[end] === "`"))
+  ) {
+    end += 1;
+  }
+  return end;
 }
 
 /**
  * 60Hz / 120Hz ProMotion adaptive fluid text streamer.
  * Smooths bursty upstream chunks (e.g. 20–50 chars every ~110ms from ACP/LLM APIs)
- * into continuous frame-paced ink flow without ever replaying already-settled history.
+ * into continuous frame-paced Markdown rendering without ever replaying settled history.
  */
 const SmoothStreamText = memo(function SmoothStreamText({
   text,
   isStreaming,
+  markdown = true,
   showCaret = true,
   onTick,
 }: {
   text: string;
   isStreaming: boolean;
+  markdown?: boolean;
   showCaret?: boolean;
   onTick?: () => void;
 }) {
@@ -157,7 +170,6 @@ const SmoothStreamText = memo(function SmoothStreamText({
       return;
     }
 
-    // If text shrank (e.g. reset), snap cleanly
     if (text.length < shownFloatRef.current) {
       shownFloatRef.current = text.length;
       setShownLen(text.length);
@@ -190,8 +202,8 @@ const SmoothStreamText = memo(function SmoothStreamText({
       const active = streamingRef.current;
       // Adaptive velocity: glides smoothly across ~110ms chunk gaps without stalling or lagging
       const charsPerSec = active
-        ? Math.max(48, Math.min(960, 34 + remaining * 7.4))
-        : Math.max(200, Math.min(1800, remaining * 16));
+        ? Math.max(52, Math.min(960, 36 + remaining * 7.6))
+        : Math.max(220, Math.min(1800, remaining * 16));
 
       const advance = Math.max(1, (charsPerSec * dt) / 1000);
       const nextFloat = Math.min(target.length, shownFloatRef.current + advance);
@@ -222,6 +234,16 @@ const SmoothStreamText = memo(function SmoothStreamText({
 
   const visible = shownLen >= text.length ? text : text.slice(0, shownLen);
   const activelyFlowing = isStreaming || shownLen < text.length;
+
+  if (markdown) {
+    return (
+      <MarkdownContent
+        text={visible}
+        isStreaming={activelyFlowing}
+        showCaret={showCaret && isStreaming}
+      />
+    );
+  }
 
   if (!activelyFlowing || visible.length === 0) {
     return (
@@ -302,6 +324,9 @@ export function AgentChatPane({
 }: AgentChatPaneProps) {
   const [prompt, setPrompt] = useState("");
   const [sending, setSending] = useState(false);
+  const [optimisticUsers, setOptimisticUsers] = useState<
+    Array<{ key: string; text: string; expectedUserIndex: number }>
+  >([]);
   const [turnModel, setTurnModel] = useState<string>("default");
   const [customModel, setCustomModel] = useState("");
   const [turnEffort, setTurnEffort] = useState<EffortLevel>("high");
@@ -330,12 +355,30 @@ export function AgentChatPane({
 
   const providerInfo = providers.find((p) => p.id === thread.provider);
   const blocks = useMemo(() => foldEvents(events), [events]);
+  const confirmedUserCount = useMemo(
+    () => blocks.reduce((acc, b) => acc + (b.kind === "user" ? 1 : 0), 0),
+    [blocks],
+  );
+  const visibleOptimistic = useMemo(
+    () => optimisticUsers.filter((m) => m.expectedUserIndex >= confirmedUserCount),
+    [optimisticUsers, confirmedUserCount],
+  );
 
   useEffect(() => {
+    setOptimisticUsers([]);
     stickToBottomRef.current = true;
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [thread.id]);
+
+  useEffect(() => {
+    if (optimisticUsers.length === 0) return;
+    if (optimisticUsers.some((m) => m.expectedUserIndex < confirmedUserCount)) {
+      setOptimisticUsers((prev) =>
+        prev.filter((m) => m.expectedUserIndex >= confirmedUserCount),
+      );
+    }
+  }, [confirmedUserCount, optimisticUsers]);
 
   useEffect(() => {
     const def = thread.model ?? providerInfo?.defaultModel ?? providerInfo?.models[0]?.id ?? "default";
@@ -346,7 +389,7 @@ export function AgentChatPane({
 
   useEffect(() => {
     scrollToBottomIfSticky();
-  }, [blocks.length, approvals.length, scrollToBottomIfSticky]);
+  }, [blocks.length, visibleOptimistic.length, approvals.length, scrollToBottomIfSticky]);
 
   const threadModels = providerInfo?.models ?? [];
   const selectedModelObj = threadModels.find((m) => m.id === turnModel);
@@ -361,22 +404,39 @@ export function AgentChatPane({
   const submitPrompt = async () => {
     const text = prompt.trim();
     if (!text || sending) return;
+    const optKey = `opt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const expectedUserIndex = confirmedUserCount + visibleOptimistic.length;
+
+    // 0ms Optimistic UI paint: show user bubble + alive status immediately before daemon round-trip
     stickToBottomRef.current = true;
-    setSending(true);
     setPrompt("");
+    setOptimisticUsers((prev) => [
+      ...prev.filter((m) => m.expectedUserIndex >= confirmedUserCount),
+      { key: optKey, text, expectedUserIndex },
+    ]);
+    window.requestAnimationFrame(() => {
+      scrollToBottomIfSticky();
+    });
+
+    setSending(true);
     try {
       const m = turnModel === "__custom__" ? customModel.trim() || undefined : turnModel;
       await onSendMessage(text, { model: m, effort: turnEffort });
+    } catch {
+      setOptimisticUsers((prev) => prev.filter((m) => m.key !== optKey));
     } finally {
       setSending(false);
     }
   };
 
+  const hasOptimisticPending = visibleOptimistic.length > 0;
+  const effectiveRunning = thread.status === "running" || hasOptimisticPending;
   const lastBlock = blocks[blocks.length - 1];
   const isActivelyStreamingAssistant =
-    thread.status === "running" && lastBlock?.kind === "assistant";
-  const runningLabel =
-    lastBlock?.kind === "thinking"
+    thread.status === "running" && !hasOptimisticPending && lastBlock?.kind === "assistant";
+  const runningLabel = hasOptimisticPending
+    ? "思考与连接中..."
+    : lastBlock?.kind === "thinking"
       ? "深度思考中..."
       : lastBlock?.kind === "tool" && lastBlock.status === "running"
         ? `执行工具 · ${lastBlock.name}...`
@@ -440,7 +500,7 @@ export function AgentChatPane({
 
       <div ref={scrollRef} className="chat-scroll" onScroll={handleScroll}>
         <div className="chat-stream">
-          {blocks.length === 0 && (
+          {blocks.length === 0 && visibleOptimistic.length === 0 && (
             <div className="chat-empty">
               <AgentAvatar
                 provider={thread.provider}
@@ -474,6 +534,7 @@ export function AgentChatPane({
                   <SmoothStreamText
                     text={b.text}
                     isStreaming={isBlockStreaming}
+                    markdown
                     showCaret
                     onTick={scrollToBottomIfSticky}
                   />
@@ -491,18 +552,11 @@ export function AgentChatPane({
                     )}
                     <ChevronRightIcon size={13} />
                   </summary>
-                  <div
-                    style={{
-                      whiteSpace: "pre-wrap",
-                      marginTop: 6,
-                      color: "var(--text-2)",
-                      fontSize: 13,
-                      lineHeight: 1.7,
-                    }}
-                  >
+                  <div className="thinking-body">
                     <SmoothStreamText
                       text={b.text}
                       isStreaming={isBlockStreaming}
+                      markdown
                       showCaret={false}
                       onTick={scrollToBottomIfSticky}
                     />
@@ -571,17 +625,25 @@ export function AgentChatPane({
             );
           })}
 
-          {blocks.length > 0 && thread.status === "running" && !isActivelyStreamingAssistant && (
-            <div className="stream-status-row">
-              <AgentAvatar
-                provider={thread.provider}
-                isPersonal={thread.kind === "personal"}
-                tone="active"
-                size="sm"
-              />
-              <span className="stream-status-text">{runningLabel}</span>
+          {visibleOptimistic.map((m) => (
+            <div key={m.key} className="msg-user msg-enter">
+              {m.text}
             </div>
-          )}
+          ))}
+
+          {(blocks.length > 0 || visibleOptimistic.length > 0) &&
+            effectiveRunning &&
+            !isActivelyStreamingAssistant && (
+              <div className="stream-status-row">
+                <AgentAvatar
+                  provider={thread.provider}
+                  isPersonal={thread.kind === "personal"}
+                  tone="active"
+                  size="sm"
+                />
+                <span className="stream-status-text">{runningLabel}</span>
+              </div>
+            )}
         </div>
       </div>
 

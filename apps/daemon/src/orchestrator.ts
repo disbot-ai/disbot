@@ -157,6 +157,19 @@ export class PilotOrchestrator {
       thread = this.db.updateThread(threadId, { model: turnOpts.model }) ?? thread;
     }
 
+    const turnId = `turn_${crypto.randomUUID().slice(0, 8)}`;
+
+    // Persist & broadcast turn.started + running immediately BEFORE cold CLI boot
+    // so new and existing threads display the user's prompt with zero startup lag.
+    const startedEv = this.db.appendEvent(threadId, {
+      type: "turn.started",
+      turnId,
+      prompt,
+    });
+    this.broadcast({ type: "thread.event", event: startedEv });
+    const runningThread = this.db.updateThread(threadId, { status: "running", lastError: null });
+    if (runningThread) this.broadcast({ type: "thread.updated", thread: runningThread });
+
     let session: AgentSession;
     try {
       session = await this.ensureSession(thread, turnOpts);
@@ -171,10 +184,6 @@ export class PilotOrchestrator {
       this.recordError(threadId, message);
       throw err;
     }
-    const turnId = `turn_${crypto.randomUUID().slice(0, 8)}`;
-
-    const updated = this.db.updateThread(threadId, { status: "running", lastError: null });
-    if (updated) this.broadcast({ type: "thread.updated", thread: updated });
 
     await session.sendPrompt(prompt, turnId, {
       model: turnOpts?.model ?? thread.model ?? undefined,

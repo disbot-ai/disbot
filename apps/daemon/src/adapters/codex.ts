@@ -368,7 +368,6 @@ export class CodexAdapter implements AgentAdapter {
       async sendPrompt(prompt: string, turnId: string, turnOpts?: PromptTurnOptions) {
         if (!codexThreadId) throw new Error("Codex thread not initialized");
         activePilotTurnId = turnId;
-        emit({ type: "turn.started", turnId, prompt });
         const modelToUse = turnOpts?.model ?? opts.model;
         const effortToUse = turnOpts?.effort ?? opts.effort;
         const res = await callRpc<{ turn?: { id?: string } }>("turn/start", {
