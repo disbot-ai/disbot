@@ -160,7 +160,7 @@ function IntentPromptHubForm({
                     onClick={() => setProvider(p.id)}
                     title={p.installed ? p.version ?? p.label : p.installHint}
                   >
-                    <HarnessGlyph provider={p.id} size={14} />
+                    <HarnessGlyph provider={p.id} size={16} />
                     <span>{HARNESS_SHORT[p.id]}</span>
                     {!p.installed && (
                       <span style={{ fontSize: 13, color: "var(--text-4)" }}>未装</span>
