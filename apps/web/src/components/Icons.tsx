@@ -885,22 +885,22 @@ export function HarnessSelect({
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="listbox"
         aria-expanded={open}
-        title={active?.installed ? `Harness：${meta.name} (${active.version ?? "已就绪"})` : active?.installHint ?? meta.name}
+        title={active?.installed ? `${meta.name} (${active.version ?? "Ready"})` : active?.installHint ?? meta.name}
       >
         <HarnessBrandIcon provider={value} size={15} />
         <span className="model-select-label">{meta.name}</span>
-        {active && !active.installed && <span className="select-uninstalled-tag">未装</span>}
+        {active && !active.installed && <span className="select-uninstalled-tag">N/A</span>}
         <ChevronDownIcon size={12} className="model-select-chev" />
       </button>
 
       {open && (
         <div
           className={`model-select-menu ${menuDirection === "up" ? "up" : "down"}`}
-          style={{ minWidth: 228 }}
+          style={{ minWidth: 214 }}
           role="listbox"
-          aria-label="选择 Harness"
+          aria-label="Harness"
         >
-          <div className="select-menu-heading">执行引擎 (Harness)</div>
+          <div className="select-menu-heading">Harness</div>
           {providers.map((p) => {
             const info = HARNESS_NAMES[p.id];
             const selected = p.id === value;
@@ -923,7 +923,7 @@ export function HarnessSelect({
                       {info.name}
                     </span>
                     <span style={{ fontSize: 13, color: "var(--text-3)", fontWeight: 400 }}>
-                      {p.installed ? info.sub : "未安装 CLI"}
+                      {p.installed ? info.sub : "Not installed"}
                     </span>
                   </span>
                 </span>
@@ -937,12 +937,12 @@ export function HarnessSelect({
   );
 }
 
-const EFFORT_META: Record<string, { short: string; label: string; hint: string }> = {
-  none: { short: "Auto", label: "Auto", hint: "自动判断" },
-  low: { short: "Low", label: "Low", hint: "快速响应" },
-  medium: { short: "Med", label: "Medium", hint: "均衡推理" },
-  high: { short: "High", label: "High", hint: "深度思考" },
-  max: { short: "Max", label: "Max", hint: "极限算力" },
+const EFFORT_META: Record<string, { short: string; label: string }> = {
+  none: { short: "Auto", label: "Auto" },
+  low: { short: "Low", label: "Low" },
+  medium: { short: "Med", label: "Medium" },
+  high: { short: "High", label: "High" },
+  max: { short: "Max", label: "Max" },
 };
 
 interface EffortSelectProps {
@@ -977,7 +977,7 @@ export function EffortSelect({
     };
   }, [open]);
 
-  const cur = EFFORT_META[value] ?? { short: value, label: value, hint: "" };
+  const cur = EFFORT_META[value] ?? { short: value, label: value };
 
   return (
     <div ref={rootRef} className="model-select-wrap">
@@ -987,7 +987,7 @@ export function EffortSelect({
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="listbox"
         aria-expanded={open}
-        title={`推理深度 (Effort)：${cur.label} · ${cur.hint}`}
+        title={`Effort: ${cur.label}`}
       >
         <EffortMeterIcon level={value} size={14} />
         <span className="model-select-label">{cur.short}</span>
@@ -997,13 +997,13 @@ export function EffortSelect({
       {open && (
         <div
           className={`model-select-menu ${menuDirection === "up" ? "up" : "down"}`}
-          style={{ minWidth: 196 }}
+          style={{ minWidth: 148 }}
           role="listbox"
-          aria-label="选择推理深度"
+          aria-label="Effort"
         >
-          <div className="select-menu-heading">推理深度 (Effort)</div>
+          <div className="select-menu-heading">Effort</div>
           {options.map((ef) => {
-            const info = EFFORT_META[ef] ?? { short: ef, label: ef, hint: "" };
+            const info = EFFORT_META[ef] ?? { short: ef, label: ef };
             const selected = ef === value;
             return (
               <button
@@ -1020,9 +1020,6 @@ export function EffortSelect({
                 <span className="model-select-opt-left">
                   <EffortMeterIcon level={ef} size={14} />
                   <span className="model-select-opt-text">{info.label}</span>
-                  {info.hint && (
-                    <span style={{ color: "var(--text-3)", fontWeight: 400 }}>{info.hint}</span>
-                  )}
                 </span>
                 {selected && <CheckIcon size={14} />}
               </button>
@@ -1071,7 +1068,7 @@ export function ModelSelect({
   const activeObj = models.find((m) => m.id === value);
   const displayLabel =
     value === "__custom__"
-      ? "自定义模型"
+      ? "Custom model"
       : activeObj?.label ?? (value || "Default Model");
 
   return (
@@ -1082,7 +1079,7 @@ export function ModelSelect({
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="listbox"
         aria-expanded={open}
-        title="切换模型"
+        title="Model"
       >
         <ModelBrandIcon
           provider={provider}
@@ -1098,7 +1095,7 @@ export function ModelSelect({
           className={`model-select-menu ${menuDirection === "up" ? "up" : "down"}`}
           role="listbox"
         >
-          <div className="select-menu-heading">模型 (Model)</div>
+          <div className="select-menu-heading">Model</div>
           {models.map((m) => {
             const selected = m.id === value;
             return (
@@ -1151,7 +1148,7 @@ export function ModelSelect({
           >
             <span className="model-select-opt-left">
               <SparkleThinIcon size={14} />
-              <span>自定义模型 ID...</span>
+              <span>Custom model ID...</span>
             </span>
             {value === "__custom__" && <CheckIcon size={14} />}
           </button>
