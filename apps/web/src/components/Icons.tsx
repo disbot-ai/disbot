@@ -221,20 +221,18 @@ export function EffortArcIcon({
         strokeWidth="1.65"
       />
 
-      {/* Active luminous arc */}
-      <g className={isMax ? "effort-arc-ring-spin" : undefined}>
-        <circle
-          cx="10"
-          cy="10"
-          r={r}
-          stroke={isHigh || isMax ? `url(#${gradId})` : "currentColor"}
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeDasharray={`${dash.toFixed(2)} ${C.toFixed(2)}`}
-          transform="rotate(-90 10 10)"
-          style={{ transition: "stroke-dasharray 240ms cubic-bezier(0.22, 1, 0.36, 1)" }}
-        />
-      </g>
+      {/* Active precision monochrome arc */}
+      <circle
+        cx="10"
+        cy="10"
+        r={r}
+        stroke={isHigh || isMax ? `url(#${gradId})` : "currentColor"}
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeDasharray={`${dash.toFixed(2)} ${C.toFixed(2)}`}
+        transform="rotate(-90 10 10)"
+        style={{ transition: "stroke-dasharray 240ms cubic-bezier(0.22, 1, 0.36, 1)" }}
+      />
 
       {/* Center compute core: scales from dot -> radiant 4-point star at Max */}
       {isMax ? (

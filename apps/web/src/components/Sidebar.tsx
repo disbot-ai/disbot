@@ -258,12 +258,6 @@ export function Sidebar({
                         }
                       }}
                     >
-                      {isRunning && (
-                        <>
-                          <span className="liquid-orb liquid-orb-a" aria-hidden="true" />
-                          <span className="liquid-orb liquid-orb-b" aria-hidden="true" />
-                        </>
-                      )}
                       <AgentAvatar
                         provider={pt.provider}
                         modelId={pt.model}
@@ -399,12 +393,6 @@ export function Sidebar({
                             className={`orca-wt-card ${isActive ? "active" : ""} ${isRunning ? "is-running" : ""}`}
                             onClick={() => onOpenThread(t.id)}
                           >
-                            {isRunning && (
-                              <>
-                                <span className="liquid-orb liquid-orb-a" aria-hidden="true" />
-                                <span className="liquid-orb liquid-orb-b" aria-hidden="true" />
-                              </>
-                            )}
                             <div className="orca-wt-top">
                               <span className="orca-wt-title">{t.title}</span>
                               <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>

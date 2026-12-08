@@ -260,45 +260,13 @@ export function SurfaceLiveBody({
           </div>
         )}
 
-        {/* Ego-Lite AI Control Overlay: Flowing Prismatic Perimeter + Breathing Aura + Telemetry Scan + Agent Cursor */}
+        {/* Restrained Monochrome Silver Perimeter when Agent is in control */}
         <div
           className={`surf-ai-overlay ${!isHuman ? "active" : ""} ${!isHuman && isAgentRunning ? "running" : ""}`}
           aria-hidden="true"
         >
           <div className="surf-ai-aura" />
           <div className="surf-ai-frame" />
-          {!isHuman && <div className="surf-ai-scan" />}
-          {!isHuman && (
-            <div className={`surf-ai-cursor ${compact ? "compact" : ""}`}>
-              <svg
-                className="surf-ai-cursor-pointer"
-                width="18"
-                height="18"
-                viewBox="0 0 18 18"
-                fill="none"
-              >
-                <path
-                  d="M3.2 2.4L14.8 8.9L9.4 10.3L7.2 15.4L3.2 2.4Z"
-                  fill="currentColor"
-                  stroke="#ffffff"
-                  strokeWidth="1.35"
-                  strokeLinejoin="round"
-                />
-              </svg>
-              <span className="surf-ai-cursor-pill">
-                {isAgentRunning ? (
-                  <span className="ai-wave-bars" style={{ color: "#93ccff" }} aria-hidden="true">
-                    <i />
-                    <i />
-                    <i />
-                  </span>
-                ) : (
-                  <span className="surf-ai-cursor-dot" />
-                )}
-                <span>{isAgentRunning ? "Agent 正在操作..." : "Agent 控制中"}</span>
-              </span>
-            </div>
-          )}
         </div>
 
         {/* Grok Bot / Ego-Lite Floating Contention Control HUD: Take Control & Stop */}
