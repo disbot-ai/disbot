@@ -160,44 +160,102 @@ export function HarnessBrandIcon({
   return <DeepSeekBrandIcon size={size} colored={colored} className={className} />;
 }
 
-/** Progressive 4-bar Effort reasoning meter (1=low, 2=medium, 3=high, 4=max) */
-export function EffortMeterIcon({
+/**
+ * Precision Orbital Arc Gauge for Effort depth:
+ *   - low    -> 1/4 arc (90°) + subtle core
+ *   - medium -> 1/2 arc (180°) + crisp core
+ *   - high   -> 3/4 luminous arc (270°) + bright tip & core
+ *   - max    -> Full 360° closed luminous ring + 4-point star core (gentle orbital shimmer)
+ */
+export function EffortArcIcon({
   level,
-  size = 14,
+  size = 15,
   className,
 }: {
   level: string;
   size?: number;
   className?: string;
 }) {
-  const activeBars =
-    level === "low" ? 1 : level === "medium" ? 2 : level === "high" ? 3 : level === "max" ? 4 : 3;
-  const heights = [4, 7, 10, 12.5];
-  const xs = [2, 5.5, 9, 12.5];
+  const uid = useId().replace(/:/g, "");
+  const gradId = `effort-arc-${uid}`;
+  const r = 7.1;
+  const C = 2 * Math.PI * r; // ~44.61
+  const ratio =
+    level === "low"
+      ? 0.25
+      : level === "medium"
+        ? 0.5
+        : level === "high"
+          ? 0.75
+          : level === "max"
+            ? 1
+            : 0.5;
+  const dash = C * ratio;
+  const isHigh = level === "high";
+  const isMax = level === "max";
+
   return (
     <svg
       width={size}
       height={size}
-      viewBox="0 0 16 16"
+      viewBox="0 0 20 20"
       fill="none"
-      className={className}
+      className={`effort-arc-svg ${isMax ? "is-max" : ""} ${className ?? ""}`}
       aria-hidden="true"
     >
-      {heights.map((h, idx) => (
-        <rect
-          key={idx}
-          x={xs[idx]}
-          y={14 - h}
-          width="2"
-          height={h}
-          rx="0.9"
-          fill="currentColor"
-          opacity={idx < activeBars ? 1 : 0.24}
+      <defs>
+        <linearGradient id={gradId} x1="2" y1="2" x2="18" y2="18" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="var(--effort-arc-start)" />
+          <stop offset="55%" stopColor="var(--effort-arc-mid)" />
+          <stop offset="100%" stopColor="var(--effort-arc-end)" />
+        </linearGradient>
+      </defs>
+
+      {/* Recessed precision dial track */}
+      <circle
+        cx="10"
+        cy="10"
+        r={r}
+        stroke="currentColor"
+        strokeOpacity="0.22"
+        strokeWidth="1.65"
+      />
+
+      {/* Active luminous arc */}
+      <g className={isMax ? "effort-arc-ring-spin" : undefined}>
+        <circle
+          cx="10"
+          cy="10"
+          r={r}
+          stroke={isHigh || isMax ? `url(#${gradId})` : "currentColor"}
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeDasharray={`${dash.toFixed(2)} ${C.toFixed(2)}`}
+          transform="rotate(-90 10 10)"
+          style={{ transition: "stroke-dasharray 240ms cubic-bezier(0.22, 1, 0.36, 1)" }}
         />
-      ))}
+      </g>
+
+      {/* Center compute core: scales from dot -> radiant 4-point star at Max */}
+      {isMax ? (
+        <path
+          d="M10 6.1C10.38 8.45 11.55 9.62 13.9 10C11.55 10.38 10.38 11.55 10 13.9C9.62 11.55 8.45 10.38 6.1 10C8.45 9.62 9.62 8.45 10 6.1Z"
+          fill={`url(#${gradId})`}
+        />
+      ) : (
+        <circle
+          cx="10"
+          cy="10"
+          r={level === "low" ? 1.55 : level === "medium" ? 1.95 : 2.25}
+          fill={isHigh ? `url(#${gradId})` : "currentColor"}
+          opacity={level === "low" ? 0.72 : 1}
+        />
+      )}
     </svg>
   );
 }
+
+export const EffortMeterIcon = EffortArcIcon;
 
 /* ============================================================================
  * Official AI Model & Provider Brand Marks (Authentic Vector SVGs)
@@ -959,7 +1017,9 @@ export function EffortSelect({
   menuDirection = "down",
 }: EffortSelectProps) {
   const [open, setOpen] = useState(false);
+  const [dragPct, setDragPct] = useState<number | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -977,54 +1037,152 @@ export function EffortSelect({
     };
   }, [open]);
 
+  const list = options.length > 0 ? options : (["low", "medium", "high", "max"] as EffortLevel[]);
+  const rawIdx = list.indexOf(value);
+  const activeIdx = rawIdx >= 0 ? rawIdx : Math.min(2, list.length - 1);
+  const maxIdx = Math.max(1, list.length - 1);
+  const snappedPct = (activeIdx / maxIdx) * 100;
+  const displayPct = dragPct !== null ? dragPct : snappedPct;
+
   const cur = EFFORT_META[value] ?? { short: value, label: value };
+
+  const applyClientX = (clientX: number, snapOnly: boolean) => {
+    const track = trackRef.current;
+    if (!track) return;
+    const rect = track.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+    const idx = Math.round(ratio * maxIdx);
+    const chosen = list[idx];
+    if (chosen && chosen !== value) {
+      onChange(chosen);
+    }
+    setDragPct(snapOnly ? null : ratio * 100);
+  };
+
+  const handleTrackPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    applyClientX(e.clientX, false);
+  };
+
+  const handleTrackPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragPct === null) return;
+    applyClientX(e.clientX, false);
+  };
+
+  const handleTrackPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragPct === null) return;
+    applyClientX(e.clientX, true);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+  };
+
+  const handleTrackKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "ArrowRight" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const next = list[Math.min(list.length - 1, activeIdx + 1)];
+      if (next) onChange(next);
+    } else if (e.key === "ArrowLeft" || e.key === "ArrowDown") {
+      e.preventDefault();
+      const prev = list[Math.max(0, activeIdx - 1)];
+      if (prev) onChange(prev);
+    }
+  };
 
   return (
     <div ref={rootRef} className="model-select-wrap">
       <button
         type="button"
-        className={`model-select-trigger effort-trigger ${open ? "open" : ""}`}
+        className={`model-select-trigger effort-trigger tier-${value} ${open ? "open" : ""}`}
         onClick={() => setOpen((v) => !v)}
-        aria-haspopup="listbox"
+        aria-haspopup="dialog"
         aria-expanded={open}
         title={`Effort: ${cur.label}`}
       >
-        <EffortMeterIcon level={value} size={14} />
+        <EffortArcIcon level={value} size={15} />
         <span className="model-select-label">{cur.short}</span>
         <ChevronDownIcon size={12} className="model-select-chev" />
       </button>
 
       {open && (
         <div
-          className={`model-select-menu ${menuDirection === "up" ? "up" : "down"}`}
-          style={{ minWidth: 148 }}
-          role="listbox"
+          className={`effort-scrubber-popover ${menuDirection === "up" ? "up" : "down"} tier-${value}`}
+          role="dialog"
           aria-label="Effort"
         >
-          <div className="select-menu-heading">Effort</div>
-          {options.map((ef) => {
-            const info = EFFORT_META[ef] ?? { short: ef, label: ef };
-            const selected = ef === value;
-            return (
-              <button
-                key={ef}
-                type="button"
-                role="option"
-                aria-selected={selected}
-                className={`model-select-opt ${selected ? "selected" : ""}`}
-                onClick={() => {
-                  onChange(ef);
-                  setOpen(false);
-                }}
-              >
-                <span className="model-select-opt-left">
-                  <EffortMeterIcon level={ef} size={14} />
-                  <span className="model-select-opt-text">{info.label}</span>
-                </span>
-                {selected && <CheckIcon size={14} />}
-              </button>
-            );
-          })}
+          <div className="effort-scrubber-head">
+            <span className="effort-scrubber-title">Effort</span>
+            <span className="effort-scrubber-readout">
+              <EffortArcIcon level={value} size={14} />
+              <span>{cur.label}</span>
+            </span>
+          </div>
+
+          <div
+            ref={trackRef}
+            role="slider"
+            tabIndex={0}
+            aria-label="Effort"
+            aria-valuemin={0}
+            aria-valuemax={maxIdx}
+            aria-valuenow={activeIdx}
+            aria-valuetext={cur.label}
+            className={`effort-track-area ${dragPct !== null ? "dragging" : ""}`}
+            onPointerDown={handleTrackPointerDown}
+            onPointerMove={handleTrackPointerMove}
+            onPointerUp={handleTrackPointerUp}
+            onPointerCancel={() => setDragPct(null)}
+            onKeyDown={handleTrackKeyDown}
+          >
+            <div className="effort-track-groove">
+              <div
+                className="effort-track-beam"
+                style={{ width: `${Math.max(6, displayPct)}%` }}
+              />
+              {list.map((ef, idx) => {
+                const pos = (idx / maxIdx) * 100;
+                const lit = idx <= activeIdx;
+                return (
+                  <span
+                    key={ef}
+                    className={`effort-track-node ${lit ? "lit" : ""}`}
+                    style={{ left: `${pos}%` }}
+                  />
+                );
+              })}
+            </div>
+
+            <div
+              className="effort-glass-thumb"
+              style={{ left: `${displayPct}%` }}
+            >
+              <span className="effort-glass-thumb-core" />
+            </div>
+          </div>
+
+          <div
+            className="effort-scrubber-stops"
+            style={{ gridTemplateColumns: `repeat(${list.length}, 1fr)` }}
+          >
+            {list.map((ef, idx) => {
+              const info = EFFORT_META[ef] ?? { short: ef, label: ef };
+              const selected = idx === activeIdx;
+              return (
+                <button
+                  key={ef}
+                  type="button"
+                  className={`effort-stop-btn ${selected ? "selected" : ""}`}
+                  onClick={() => {
+                    setDragPct(null);
+                    onChange(ef);
+                  }}
+                >
+                  {info.short}
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
     </div>
