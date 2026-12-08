@@ -428,7 +428,16 @@ export function AgentChatPane({
 
       {/* Architectural Intent Composer */}
       <div className="composer-wrap">
-        <div className="composer-panel">
+        <div
+          className="composer-panel"
+          onPointerMove={(e) => {
+            const rect = e.currentTarget.getBoundingClientRect();
+            const x = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 100;
+            const y = ((e.clientY - rect.top) / Math.max(1, rect.height)) * 100;
+            e.currentTarget.style.setProperty("--glass-mx", `${x.toFixed(1)}%`);
+            e.currentTarget.style.setProperty("--glass-my", `${y.toFixed(1)}%`);
+          }}
+        >
           <textarea
             className="composer-input"
             value={prompt}

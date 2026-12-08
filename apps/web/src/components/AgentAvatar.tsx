@@ -86,8 +86,8 @@ export function AgentAvatar({
   size?: "sm" | "md" | "lg";
 }) {
   const glyphSize = size === "sm" ? 13 : size === "lg" ? 20 : 15;
-  const cls = isPersonal && tone === "neutral" ? "tone-knot" : `tone-${tone}`;
-  const keepMonochrome = tone === "active" || tone === "failed";
+  const cls = isPersonal ? (tone === "failed" ? "tone-failed" : "tone-knot") : `tone-${tone}`;
+  const keepMonochrome = tone === "failed";
   return (
     <span className={`agent-avatar agent-avatar-${size} ${cls}`} aria-hidden="true">
       <HarnessGlyph

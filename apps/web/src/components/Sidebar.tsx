@@ -236,11 +236,12 @@ export function Sidebar({
               ) : (
                 personalThreads.map((pt) => {
                   const isActive = activeThreadId === pt.id;
+                  const isRunning = pt.status === "running";
                   const attn = attentionCountByThread[pt.id] ?? 0;
                   const statusSub =
                     attn > 0
                       ? `${attn} 项待处理 · ${HARNESS_LABEL[pt.provider]}`
-                      : pt.status === "running"
+                      : isRunning
                         ? `运行中 · ${HARNESS_LABEL[pt.provider]}`
                         : `${HARNESS_LABEL[pt.provider]}${pt.surfaces.length > 0 ? ` · ${pt.surfaces.length} 窗口` : ""}`;
                   return (
@@ -248,7 +249,7 @@ export function Sidebar({
                       key={pt.id}
                       role="button"
                       tabIndex={0}
-                      className={`orca-bot-card ${isActive ? "active" : ""}`}
+                      className={`orca-bot-card ${isActive ? "active" : ""} ${isRunning ? "is-running" : ""}`}
                       onClick={() => onOpenThread(pt.id)}
                       onKeyDown={(e) => {
                         if (e.key === "Enter" || e.key === " ") {
@@ -257,15 +258,33 @@ export function Sidebar({
                         }
                       }}
                     >
+                      {isRunning && (
+                        <>
+                          <span className="liquid-orb liquid-orb-a" aria-hidden="true" />
+                          <span className="liquid-orb liquid-orb-b" aria-hidden="true" />
+                        </>
+                      )}
                       <AgentAvatar
                         provider={pt.provider}
+                        modelId={pt.model}
                         isPersonal
                         tone={threadAvatarTone(pt)}
                         size="md"
                       />
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div className="orca-bot-title">{pt.title}</div>
-                        <div className="orca-bot-sub">{statusSub}</div>
+                        <div className="orca-bot-sub">
+                          {isRunning && (
+                            <span className="ai-wave-bars" aria-hidden="true">
+                              <i />
+                              <i />
+                              <i />
+                            </span>
+                          )}
+                          <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
+                            {statusSub}
+                          </span>
+                        </div>
                       </div>
                       <div style={{ display: "flex", alignItems: "center", gap: 5, flexShrink: 0 }}>
                         {hasOpenPanes && (
@@ -372,13 +391,20 @@ export function Sidebar({
                     {!collapsed &&
                       dir.items.map((t) => {
                         const isActive = activeThreadId === t.id;
+                        const isRunning = t.status === "running";
                         const diff = diffByThread[t.id];
                         return (
                           <div
                             key={t.id}
-                            className={`orca-wt-card ${isActive ? "active" : ""}`}
+                            className={`orca-wt-card ${isActive ? "active" : ""} ${isRunning ? "is-running" : ""}`}
                             onClick={() => onOpenThread(t.id)}
                           >
+                            {isRunning && (
+                              <>
+                                <span className="liquid-orb liquid-orb-a" aria-hidden="true" />
+                                <span className="liquid-orb liquid-orb-b" aria-hidden="true" />
+                              </>
+                            )}
                             <div className="orca-wt-top">
                               <span className="orca-wt-title">{t.title}</span>
                               <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
@@ -433,10 +459,18 @@ export function Sidebar({
                                 <span style={{ display: "inline-flex", alignItems: "center", gap: 7, minWidth: 0 }}>
                                   <AgentAvatar
                                     provider={t.provider}
+                                    modelId={t.model}
                                     tone={threadAvatarTone(t)}
                                     size="sm"
                                   />
-                                  <span style={{ fontSize: 13, color: "var(--text-2)" }}>
+                                  {isRunning && (
+                                    <span className="ai-wave-bars" style={{ color: "var(--liquid-run-ink)" }} aria-hidden="true">
+                                      <i />
+                                      <i />
+                                      <i />
+                                    </span>
+                                  )}
+                                  <span style={{ fontSize: 13, color: isRunning ? "var(--liquid-run-ink)" : "var(--text-2)" }}>
                                     {HARNESS_LABEL[t.provider]}
                                     {t.model && t.model !== "default" ? ` · ${t.model}` : ""}
                                   </span>

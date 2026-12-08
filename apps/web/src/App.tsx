@@ -26,6 +26,7 @@ import {
   SoftwareAttachModal,
   type SurfaceViewState,
 } from "./components/SurfaceViewport.js";
+import { VectorFieldCanvas } from "./components/VectorFieldCanvas.js";
 import {
   chatTabId,
   closeTabInLayout,
@@ -468,6 +469,8 @@ export function App() {
     return tab ? threadsById.get(tab.threadId) ?? null : null;
   }, [layout, focusedLeafId, threadsById]);
 
+  const hasRunningAgent = useMemo(() => threads.some((t) => t.status === "running"), [threads]);
+
   const topLeftLeafId = useMemo(() => findTopLeftLeafId(layout), [layout]);
   const topRightLeafId = useMemo(() => findTopRightLeafId(layout), [layout]);
 
@@ -477,6 +480,7 @@ export function App() {
 
   return (
     <div className="disbot-shell">
+      <VectorFieldCanvas theme={theme} activeCompute={hasRunningAgent} />
       {!sidebarCollapsed && (
         <Sidebar
           threads={threads}

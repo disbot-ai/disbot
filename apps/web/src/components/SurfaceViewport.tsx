@@ -286,7 +286,15 @@ export function SurfaceLiveBody({
                 />
               </svg>
               <span className="surf-ai-cursor-pill">
-                <span className="surf-ai-cursor-dot" />
+                {isAgentRunning ? (
+                  <span className="ai-wave-bars" style={{ color: "#93ccff" }} aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                ) : (
+                  <span className="surf-ai-cursor-dot" />
+                )}
                 <span>{isAgentRunning ? "Agent 正在操作..." : "Agent 控制中"}</span>
               </span>
             </div>

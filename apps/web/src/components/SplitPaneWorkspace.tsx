@@ -41,6 +41,7 @@ function renderTabIcon(tab: TabItem, threadsById: Map<string, Thread>) {
     return (
       <AgentAvatar
         provider={thread?.provider ?? "claude"}
+        modelId={thread?.model}
         isPersonal={thread?.kind === "personal"}
         tone={threadAvatarTone(thread)}
         size="sm"
@@ -321,6 +322,8 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
           {leaf.tabs.map((tab) => {
             const label = getTabLabel(tab, threadsById);
             const active = activeTab?.id === tab.id;
+            const tabRunning =
+              tab.kind === "chat" && threadsById.get(tab.threadId)?.status === "running";
             return (
               <div
                 key={tab.id}
@@ -330,12 +333,23 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
                   e.dataTransfer.effectAllowed = "move";
                 }}
                 onDragEnd={() => setDropZone(null)}
-                className={`pane-tab ${active ? "active" : ""}`}
+                className={`pane-tab ${active ? "active" : ""} ${tabRunning ? "is-running" : ""}`}
                 onClick={() => props.onSelectTab(leaf.id, tab.id)}
                 title={`${label}（可拖拽到边缘分屏）`}
               >
                 {renderTabIcon(tab, threadsById)}
                 <span className="pane-tab-label">{label}</span>
+                {tabRunning && (
+                  <span
+                    className="ai-wave-bars"
+                    style={{ color: "var(--liquid-run-ink)" }}
+                    aria-hidden="true"
+                  >
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                )}
                 <button
                   type="button"
                   className="pane-tab-close"

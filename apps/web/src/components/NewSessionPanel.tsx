@@ -109,8 +109,20 @@ function IntentPromptHubForm({
     }
   };
 
+  const handleGlassMove = (e: React.PointerEvent<HTMLFormElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 100;
+    const y = ((e.clientY - rect.top) / Math.max(1, rect.height)) * 100;
+    e.currentTarget.style.setProperty("--glass-mx", `${x.toFixed(1)}%`);
+    e.currentTarget.style.setProperty("--glass-my", `${y.toFixed(1)}%`);
+  };
+
   const inner = (
-    <form className={framed ? "prompt-hub-box" : undefined} onSubmit={handleSubmit}>
+    <form
+      className={framed ? "prompt-hub-box" : undefined}
+      onSubmit={handleSubmit}
+      onPointerMove={framed ? handleGlassMove : undefined}
+    >
       <textarea
         className="prompt-hub-textarea"
         value={prompt}
