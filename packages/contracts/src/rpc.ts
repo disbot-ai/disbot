@@ -20,6 +20,10 @@ export type WsServerMessage =
       pendingApprovals: ApprovalRequest[];
     }
   | {
+      type: "providers.updated";
+      providers: ProviderStatus[];
+    }
+  | {
       type: "thread.updated";
       thread: Thread;
     }

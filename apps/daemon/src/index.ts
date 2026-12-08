@@ -9,11 +9,13 @@ import type {
   CreateThreadRequest,
   HandoffThreadRequest,
   InlineReviewComment,
+  ProviderId,
   SurfacePolicy,
   WsClientMessage,
   WsServerMessage,
 } from "@pilot/contracts";
 import { AdapterRegistry } from "./adapters/registry.js";
+import { ProviderAuthManager } from "./auth.js";
 import { PilotDb } from "./db.js";
 import { handleSurfaceMcpRequest } from "./mcp-bridge.js";
 import { PilotOrchestrator } from "./orchestrator.js";
@@ -116,6 +118,10 @@ export async function startPilotDaemon(opts: DaemonOptions = {}) {
 
   const daemonBaseUrl = `http://${host === "0.0.0.0" ? "127.0.0.1" : host}:${port}`;
   orchestrator = new PilotOrchestrator(db, adapters, surfaces, daemonBaseUrl, broadcast);
+  const authManager = new ProviderAuthManager(adapters, daemonBaseUrl, async () => {
+    const updated = await adapters.detectAll(true);
+    broadcast({ type: "providers.updated", providers: updated });
+  });
 
   const isAuthorized = (req: IncomingMessage, url: URL): boolean => {
     if (!authToken) return true;
@@ -154,8 +160,9 @@ export async function startPilotDaemon(opts: DaemonOptions = {}) {
         }
 
         if (req.method === "GET" && url.pathname === "/api/bootstrap") {
+          const forceRefresh = url.searchParams.get("refresh") === "1";
           const [providers, surfaceAdapters] = await Promise.all([
-            adapters.detectAll(),
+            adapters.detectAll(forceRefresh),
             surfaces.detectAll(),
           ]);
           const cwd = process.env.INIT_CWD || path.resolve(__dirname, "../../..");
@@ -167,6 +174,50 @@ export async function startPilotDaemon(opts: DaemonOptions = {}) {
             threads: db.listThreads(),
             pendingApprovals: db.listPendingApprovals(),
           });
+        }
+
+        if (req.method === "POST" && url.pathname === "/api/providers/refresh") {
+          const providers = await adapters.detectAll(true);
+          broadcast({ type: "providers.updated", providers });
+          return sendJson(res, 200, { providers });
+        }
+
+        const authStartMatch = /^\/api\/providers\/([^/]+)\/auth\/start$/.exec(url.pathname);
+        if (req.method === "POST" && authStartMatch) {
+          const provider = decodeURIComponent(authStartMatch[1]!) as ProviderId;
+          const body = await readJsonBody<{ mode?: "disbot-web" | "system-browser" }>(req);
+          const session = await authManager.startBrowserLogin(provider, body);
+          return sendJson(res, 200, { session });
+        }
+
+        const authCompleteMatch = /^\/api\/providers\/([^/]+)\/auth\/complete$/.exec(url.pathname);
+        if (req.method === "POST" && authCompleteMatch) {
+          const body = await readJsonBody<{ sessionId: string; codeOrUrl: string }>(req);
+          const session = await authManager.completeAuth(body.sessionId, body.codeOrUrl);
+          const providers =
+            session.status === "completed" ? await adapters.detectAll(true) : undefined;
+          return sendJson(res, 200, { session, providers });
+        }
+
+        const authSysMatch = /^\/api\/providers\/([^/]+)\/auth\/system-browser$/.exec(url.pathname);
+        if (req.method === "POST" && authSysMatch) {
+          const body = await readJsonBody<{ sessionId: string }>(req);
+          const session = await authManager.openInSystemBrowser(body.sessionId);
+          return sendJson(res, 200, { session });
+        }
+
+        const authCancelMatch = /^\/api\/providers\/([^/]+)\/auth\/cancel$/.exec(url.pathname);
+        if (req.method === "POST" && authCancelMatch) {
+          const body = await readJsonBody<{ sessionId: string }>(req);
+          await authManager.cancelAuth(body.sessionId);
+          return sendJson(res, 200, { ok: true });
+        }
+
+        const authGetMatch = /^\/api\/providers\/([^/]+)\/auth\/([^/]+)$/.exec(url.pathname);
+        if (req.method === "GET" && authGetMatch) {
+          const session = authManager.getSession(decodeURIComponent(authGetMatch[2]!));
+          if (!session) return sendJson(res, 404, { error: "Auth session not found" });
+          return sendJson(res, 200, { session });
         }
 
         if (req.method === "POST" && url.pathname === "/api/personal-agent") {
@@ -467,6 +518,7 @@ export async function startPilotDaemon(opts: DaemonOptions = {}) {
   console.log(`[disbot] daemon listening at http://${host}:${port} (zero telemetry)`);
 
   const shutdown = async () => {
+    await authManager.disposeAll();
     await orchestrator.disposeAll();
     await surfaces.disposeAll();
     wss.close();

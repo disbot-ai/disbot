@@ -30,6 +30,7 @@ interface NewSessionFormProps {
   showSplitOption?: boolean;
   defaultSplitDirection?: "horizontal" | "vertical";
   framed?: boolean;
+  onManageAuth?: (provider: ProviderId) => void;
   onCreate: (req: CreateThreadRequest, opts: { splitRight: boolean }) => Promise<void>;
   onCancel?: () => void;
 }
@@ -47,6 +48,7 @@ function IntentPromptHubForm({
   showSplitOption = false,
   defaultSplitDirection,
   framed = true,
+  onManageAuth,
   onCreate,
   onCancel,
 }: NewSessionFormProps) {
@@ -204,6 +206,7 @@ function IntentPromptHubForm({
               providers={providers}
               value={provider}
               onChange={setProvider}
+              onManageAuth={onManageAuth}
               menuDirection="down"
             />
           )}
@@ -300,6 +303,7 @@ interface NewSessionPanelProps {
   providers: ProviderStatus[];
   defaultCwd: string;
   presetRepo?: string;
+  onManageAuth?: (provider: ProviderId) => void;
   onCreate: (req: CreateThreadRequest, opts: { splitRight: boolean }) => Promise<void>;
 }
 
@@ -307,6 +311,7 @@ export function NewSessionPanel({
   providers,
   defaultCwd,
   presetRepo,
+  onManageAuth,
   onCreate,
 }: NewSessionPanelProps) {
   return (
@@ -325,6 +330,7 @@ export function NewSessionPanel({
           defaultCwd={defaultCwd}
           presetRepo={presetRepo}
           framed
+          onManageAuth={onManageAuth}
           onCreate={onCreate}
         />
       </div>
@@ -344,6 +350,7 @@ export function NewSessionModal({
   kind = "project",
   presetRepo,
   defaultSplitDirection,
+  onManageAuth,
   onCreate,
   onClose,
 }: NewSessionModalProps) {
@@ -370,6 +377,7 @@ export function NewSessionModal({
           defaultSplitDirection={defaultSplitDirection}
           showSplitOption
           framed={false}
+          onManageAuth={onManageAuth}
           onCreate={async (req, opts) => {
             await onCreate(req, opts);
             onClose();

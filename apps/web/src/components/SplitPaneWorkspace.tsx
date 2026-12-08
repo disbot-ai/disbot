@@ -4,6 +4,7 @@ import type {
   ApprovalRequest,
   EffortLevel,
   InlineReviewComment,
+  ProviderId,
   ProviderStatus,
   StoredEvent,
   SurfaceBinding,
@@ -128,6 +129,7 @@ export interface SplitPaneWorkspaceProps {
   onSurfaceKey: (bindingId: string, event: SurfaceKeyEvent) => void;
   onSurfaceTerminalInput: (bindingId: string, data: string) => void;
   onSurfaceAction: (bindingId: string, action: SurfaceDeviceAction) => void;
+  onManageProviderAuth?: (provider: ProviderId) => void;
 }
 
 export function SplitPaneWorkspace(props: SplitPaneWorkspaceProps) {
@@ -547,6 +549,7 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
             onSurfaceKey={props.onSurfaceKey}
             onSurfaceTerminalInput={props.onSurfaceTerminalInput}
             onSurfaceAction={props.onSurfaceAction}
+            onManageProviderAuth={props.onManageProviderAuth}
           />
         )}
 

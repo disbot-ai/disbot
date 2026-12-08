@@ -7,6 +7,8 @@ import type {
   HandoffThreadRequest,
   InlineReviewComment,
   PermissionMode,
+  ProviderAuthSession,
+  ProviderId,
   ProviderStatus,
   StoredEvent,
   SurfaceAdapterInfo,
@@ -39,7 +41,40 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  bootstrap: () => req<BootstrapResponse>("/api/bootstrap"),
+  bootstrap: (refresh = false) =>
+    req<BootstrapResponse>(refresh ? "/api/bootstrap?refresh=1" : "/api/bootstrap"),
+  refreshProviders: () =>
+    req<{ providers: ProviderStatus[] }>("/api/providers/refresh", { method: "POST" }),
+  startProviderAuth: (
+    provider: ProviderId,
+    mode: "disbot-web" | "system-browser" = "disbot-web",
+  ) =>
+    req<{ session: ProviderAuthSession }>(`/api/providers/${provider}/auth/start`, {
+      method: "POST",
+      body: JSON.stringify({ mode }),
+    }),
+  getProviderAuth: (provider: ProviderId, sessionId: string) =>
+    req<{ session: ProviderAuthSession }>(
+      `/api/providers/${provider}/auth/${encodeURIComponent(sessionId)}`,
+    ),
+  completeProviderAuth: (provider: ProviderId, sessionId: string, codeOrUrl: string) =>
+    req<{ session: ProviderAuthSession; providers?: ProviderStatus[] }>(
+      `/api/providers/${provider}/auth/complete`,
+      {
+        method: "POST",
+        body: JSON.stringify({ sessionId, codeOrUrl }),
+      },
+    ),
+  openProviderAuthInSystemBrowser: (provider: ProviderId, sessionId: string) =>
+    req<{ session: ProviderAuthSession }>(`/api/providers/${provider}/auth/system-browser`, {
+      method: "POST",
+      body: JSON.stringify({ sessionId }),
+    }),
+  cancelProviderAuth: (provider: ProviderId, sessionId: string) =>
+    req<{ ok: boolean }>(`/api/providers/${provider}/auth/cancel`, {
+      method: "POST",
+      body: JSON.stringify({ sessionId }),
+    }),
   openPersonalAgent: (provider?: "claude" | "codex" | "antigravity" | "deepseek") =>
     req<{ thread: Thread }>("/api/personal-agent", {
       method: "POST",

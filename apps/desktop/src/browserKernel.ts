@@ -208,6 +208,7 @@ const SNAPSHOT_SCRIPT = `(() => {
  */
 export class BrowserKernel {
   private surfaces = new Map<string, ManagedSurface>();
+  private authWindows = new Map<string, BrowserWindow>();
   private occluded = false;
   private userAgent = "";
   private activeBindingId: string | null = null;
@@ -956,7 +957,87 @@ export class BrowserKernel {
     this.surfaces.delete(bindingId);
   }
 
+  /**
+   * Opens an official OAuth authorization URL in a native Chromium window
+   * sharing `persist:disbot-user` cookies so existing Disbot Web logins
+   * (e.g. Google) are reused seamlessly, and auto-forwards the official callback URL.
+   */
+  openAuthWindow(opts: {
+    sessionId: string;
+    url: string;
+    callbackPrefix: string;
+    daemonCompleteUrl: string;
+    title?: string;
+  }): void {
+    this.closeAuthWindow(opts.sessionId);
+    const parent = this.getMainWindow();
+    const authWin = new BrowserWindow({
+      width: 540,
+      height: 740,
+      minWidth: 440,
+      minHeight: 560,
+      title: opts.title || "Sign in",
+      parent: parent && !parent.isDestroyed() ? parent : undefined,
+      modal: false,
+      show: true,
+      backgroundColor: "#111216",
+      webPreferences: {
+        partition: DISBOT_USER_PARTITION,
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+      },
+    });
+    this.authWindows.set(opts.sessionId, authWin);
+
+    const wc = authWin.webContents;
+    if (this.userAgent) wc.setUserAgent(this.userAgent);
+
+    let forwarded = false;
+    const maybeComplete = (navUrl: string) => {
+      if (forwarded || !navUrl) return;
+      if (
+        opts.callbackPrefix &&
+        navUrl.startsWith(opts.callbackPrefix) &&
+        (navUrl.includes("code=") || navUrl.includes("error="))
+      ) {
+        forwarded = true;
+        void fetch(opts.daemonCompleteUrl, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ sessionId: opts.sessionId, codeOrUrl: navUrl }),
+        }).catch(() => {});
+        setTimeout(() => {
+          this.closeAuthWindow(opts.sessionId);
+        }, 400);
+      }
+    };
+
+    wc.on("will-redirect", (_e, navUrl) => maybeComplete(navUrl));
+    wc.on("did-redirect-navigation", (_e, navUrl) => maybeComplete(navUrl));
+    wc.on("did-navigate", (_e, navUrl) => maybeComplete(navUrl));
+    wc.on("did-navigate-in-page", (_e, navUrl) => maybeComplete(navUrl));
+
+    authWin.on("closed", () => {
+      this.authWindows.delete(opts.sessionId);
+    });
+
+    void authWin.loadURL(opts.url);
+    authWin.focus();
+  }
+
+  closeAuthWindow(sessionId: string): void {
+    const existing = this.authWindows.get(sessionId);
+    this.authWindows.delete(sessionId);
+    if (existing && !existing.isDestroyed()) {
+      existing.close();
+    }
+  }
+
   destroyAll(): void {
+    for (const id of [...this.authWindows.keys()]) {
+      this.closeAuthWindow(id);
+    }
     for (const id of [...this.surfaces.keys()]) {
       this.destroyView(id);
     }

@@ -4,6 +4,7 @@ import type {
   ApprovalRequest,
   CreateThreadRequest,
   InlineReviewComment,
+  ProviderId,
   ProviderStatus,
   StoredEvent,
   SurfaceAdapterInfo,
@@ -19,6 +20,7 @@ import { api, PilotSocket } from "./api.js";
 import { getDesktopBridge } from "./desktopBridge.js";
 import { SidebarLeftIcon, SidebarRightIcon } from "./components/Icons.js";
 import { NewSessionModal, NewSessionPanel } from "./components/NewSessionPanel.js";
+import { ProviderAuthModal } from "./components/ProviderAuthModal.js";
 import { RightDrawer, type RightDrawerTab } from "./components/RightDrawer.js";
 import { Sidebar } from "./components/Sidebar.js";
 import { SplitPaneWorkspace } from "./components/SplitPaneWorkspace.js";
@@ -97,6 +99,7 @@ export function App() {
     Record<string, SurfaceViewState>
   >({});
   const [softwareModalThreadId, setSoftwareModalThreadId] = useState<string | null>(null);
+  const [authModalProviderId, setAuthModalProviderId] = useState<ProviderId | null>(null);
   const [webAttachingByThread, setWebAttachingByThread] = useState<Record<string, boolean>>({});
 
   const [eventsByThread, setEventsByThread] = useState<Record<string, StoredEvent[]>>({});
@@ -124,8 +127,10 @@ export function App() {
   useEffect(() => {
     const desktop = getDesktopBridge();
     if (!desktop) return;
-    void desktop.web.setOccluded(Boolean(newModal || softwareModalThreadId)).catch(() => {});
-  }, [newModal, softwareModalThreadId]);
+    void desktop.web
+      .setOccluded(Boolean(newModal || softwareModalThreadId || authModalProviderId))
+      .catch(() => {});
+  }, [newModal, softwareModalThreadId, authModalProviderId]);
 
   useEffect(() => {
     api
@@ -145,6 +150,8 @@ export function App() {
         setSurfaceAdapters(msg.surfaces);
         setThreads(msg.threads);
         setApprovals(msg.pendingApprovals);
+      } else if (msg.type === "providers.updated") {
+        setProviders(msg.providers);
       } else if (msg.type === "thread.updated") {
         setThreads((prev) => {
           const exists = prev.some((t) => t.id === msg.thread.id);
@@ -594,6 +601,7 @@ export function App() {
             <NewSessionPanel
               providers={providers}
               defaultCwd={defaultCwd}
+              onManageAuth={setAuthModalProviderId}
               onCreate={handleCreateThread}
             />
           </>
@@ -684,6 +692,7 @@ export function App() {
             onSurfaceKey={sendKey}
             onSurfaceTerminalInput={sendTerminalInput}
             onSurfaceAction={sendSurfaceAction}
+            onManageProviderAuth={setAuthModalProviderId}
           />
         )}
       </main>
@@ -738,8 +747,17 @@ export function App() {
           kind={newModal.kind}
           presetRepo={newModal.presetRepo}
           defaultSplitDirection={newModal.splitDirection}
+          onManageAuth={setAuthModalProviderId}
           onCreate={handleCreateThread}
           onClose={() => setNewModal(null)}
+        />
+      )}
+
+      {authModalProviderId && providers.find((p) => p.id === authModalProviderId) && (
+        <ProviderAuthModal
+          provider={providers.find((p) => p.id === authModalProviderId)!}
+          onProvidersUpdated={setProviders}
+          onClose={() => setAuthModalProviderId(null)}
         />
       )}
 

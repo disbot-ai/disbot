@@ -37,6 +37,27 @@ export function startKernelBridgeServer(kernel: BrowserKernel, port = 4311): htt
         return sendJson(res, 200, { views: kernel.listStates() });
       }
 
+      if (method === "POST" && p === "/kernel/auth-window") {
+        const body = await readJson<{
+          sessionId: string;
+          url: string;
+          callbackPrefix: string;
+          daemonCompleteUrl: string;
+          title?: string;
+        }>(req);
+        if (!body.sessionId || !body.url) {
+          return sendJson(res, 400, { error: "sessionId and url are required" });
+        }
+        kernel.openAuthWindow(body);
+        return sendJson(res, 200, { ok: true });
+      }
+
+      const authWinMatch = p.match(/^\/kernel\/auth-window\/([^/]+)$/);
+      if (method === "DELETE" && authWinMatch) {
+        kernel.closeAuthWindow(decodeURIComponent(authWinMatch[1]!));
+        return sendJson(res, 200, { ok: true });
+      }
+
       const match = p.match(/^\/kernel\/views\/([^/]+)(?:\/([^/]+))?$/);
       if (match) {
         const bindingId = decodeURIComponent(match[1]!);

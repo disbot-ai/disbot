@@ -187,12 +187,12 @@ export function EffortArcIcon({
         ? 0.5
         : level === "high"
           ? 0.75
-          : level === "max"
+          : level === "xhigh" || level === "max"
             ? 1
             : 0.5;
   const dash = C * ratio;
   const isHigh = level === "high";
-  const isMax = level === "max";
+  const isMax = level === "xhigh" || level === "max";
 
   return (
     <svg
@@ -918,6 +918,7 @@ interface HarnessSelectProps {
   providers: ProviderStatus[];
   value: ProviderId;
   onChange: (value: ProviderId) => void;
+  onManageAuth?: (provider: ProviderId) => void;
   menuDirection?: "up" | "down";
 }
 
@@ -925,6 +926,7 @@ export function HarnessSelect({
   providers,
   value,
   onChange,
+  onManageAuth,
   menuDirection = "down",
 }: HarnessSelectProps) {
   const [open, setOpen] = useState(false);
@@ -962,13 +964,16 @@ export function HarnessSelect({
         <HarnessBrandIcon provider={value} size={15} />
         <span className="model-select-label">{meta.name}</span>
         {active && !active.installed && <span className="select-uninstalled-tag">N/A</span>}
+        {active && active.installed && active.authStatus === "needs_login" && (
+          <span className="select-uninstalled-tag">Login</span>
+        )}
         <ChevronDownIcon size={12} className="model-select-chev" />
       </button>
 
       {open && (
         <div
           className={`model-select-menu ${menuDirection === "up" ? "up" : "down"}`}
-          style={{ minWidth: 214 }}
+          style={{ minWidth: 236 }}
           role="listbox"
           aria-label="Harness"
         >
@@ -976,10 +981,14 @@ export function HarnessSelect({
           {providers.map((p) => {
             const info = HARNESS_NAMES[p.id];
             const selected = p.id === value;
+            const subText = !p.installed
+              ? "Not installed"
+              : p.authStatus === "needs_login"
+                ? "Sign in required"
+                : p.accountLabel || info.sub;
             return (
-              <button
+              <div
                 key={p.id}
-                type="button"
                 role="option"
                 aria-selected={selected}
                 className={`model-select-opt ${selected ? "selected" : ""}`}
@@ -994,13 +1003,29 @@ export function HarnessSelect({
                     <span className="model-select-opt-text" style={{ color: "var(--text)" }}>
                       {info.name}
                     </span>
-                    <span style={{ fontSize: 13, color: "var(--text-3)", fontWeight: 400 }}>
-                      {p.installed ? info.sub : "Not installed"}
+                    <span style={{ fontSize: 12, color: "var(--text-3)", fontWeight: 400 }}>
+                      {subText}
                     </span>
                   </span>
                 </span>
-                {selected && <CheckIcon size={14} />}
-              </button>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+                  {p.installed && p.supportsBrowserLogin && onManageAuth && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      style={{ height: 22, padding: "0 7px", fontSize: 11 }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setOpen(false);
+                        onManageAuth(p.id);
+                      }}
+                    >
+                      {p.authStatus === "needs_login" ? "Sign in" : "Account"}
+                    </button>
+                  )}
+                  {selected && <CheckIcon size={14} />}
+                </span>
+              </div>
             );
           })}
         </div>
@@ -1014,6 +1039,7 @@ const EFFORT_META: Record<string, { short: string; label: string }> = {
   low: { short: "Low", label: "Low" },
   medium: { short: "Med", label: "Medium" },
   high: { short: "High", label: "High" },
+  xhigh: { short: "Extra", label: "Extra" },
   max: { short: "Max", label: "Max" },
 };
 

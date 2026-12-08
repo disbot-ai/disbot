@@ -157,7 +157,20 @@ export class PilotOrchestrator {
       thread = this.db.updateThread(threadId, { model: turnOpts.model }) ?? thread;
     }
 
-    const session = await this.ensureSession(thread, turnOpts);
+    let session: AgentSession;
+    try {
+      session = await this.ensureSession(thread, turnOpts);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      const logEv = this.db.appendEvent(threadId, {
+        type: "system.log",
+        level: "error",
+        message,
+      });
+      this.broadcast({ type: "thread.event", event: logEv });
+      this.recordError(threadId, message);
+      throw err;
+    }
     const turnId = `turn_${crypto.randomUUID().slice(0, 8)}`;
 
     const updated = this.db.updateThread(threadId, { status: "running", lastError: null });

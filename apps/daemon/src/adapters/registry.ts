@@ -35,7 +35,7 @@ export class AdapterRegistry {
     if (!force && this.inflight) {
       return this.inflight;
     }
-    this.inflight = Promise.all([...this.adapters.values()].map((a) => a.detect()))
+    this.inflight = Promise.all([...this.adapters.values()].map((a) => a.detect(force)))
       .then((data) => {
         this.cache = { data, expiresAt: Date.now() + 30_000 };
         this.inflight = null;

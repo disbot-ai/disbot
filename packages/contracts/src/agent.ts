@@ -14,6 +14,24 @@ export interface ModelOption {
   defaultEffort?: EffortLevel;
 }
 
+export type ProviderAuthStatus = "authenticated" | "needs_login" | "unknown";
+
+export interface ProviderAuthMethod {
+  id: string;
+  name: string;
+  description?: string;
+}
+
+export interface ProviderAuthSession {
+  sessionId: string;
+  provider: ProviderId;
+  authUrl: string;
+  callbackPrefix?: string;
+  status: "pending" | "completed" | "failed" | "cancelled";
+  openedIn?: "disbot-web" | "system-browser" | "manual";
+  error?: string;
+}
+
 export interface ProviderStatus {
   id: ProviderId;
   label: string;
@@ -23,6 +41,10 @@ export interface ProviderStatus {
   version: string | null;
   installHint: string;
   supportsCustomApi?: boolean;
+  authStatus?: ProviderAuthStatus;
+  accountLabel?: string | null;
+  authMethods?: ProviderAuthMethod[];
+  supportsBrowserLogin?: boolean;
   models: ModelOption[];
   defaultModel: string | null;
 }

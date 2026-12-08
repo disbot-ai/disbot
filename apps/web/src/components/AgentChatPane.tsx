@@ -133,6 +133,7 @@ interface AgentChatPaneProps {
   onSurfaceKey: (bindingId: string, event: SurfaceKeyEvent) => void;
   onSurfaceTerminalInput: (bindingId: string, data: string) => void;
   onSurfaceAction: (bindingId: string, action: SurfaceDeviceAction) => void;
+  onManageProviderAuth?: (provider: ProviderId) => void;
 }
 
 export function AgentChatPane({
@@ -155,6 +156,7 @@ export function AgentChatPane({
   onSurfaceKey,
   onSurfaceTerminalInput,
   onSurfaceAction,
+  onManageProviderAuth,
 }: AgentChatPaneProps) {
   const [prompt, setPrompt] = useState("");
   const [sending, setSending] = useState(false);
@@ -467,10 +469,30 @@ export function AgentChatPane({
 
           <div className="composer-footer">
             <div style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap", minWidth: 0 }}>
-              <span className="composer-harness-badge" title={`当前执行引擎：${HARNESS_LABEL[thread.provider]}`}>
-                <HarnessBrandIcon provider={thread.provider} size={14} />
-                <span>{HARNESS_LABEL[thread.provider]}</span>
-              </span>
+              {providerInfo?.supportsBrowserLogin && onManageProviderAuth ? (
+                <button
+                  type="button"
+                  className="composer-harness-badge"
+                  style={{ cursor: "pointer" }}
+                  onClick={() => onManageProviderAuth(thread.provider)}
+                  title={
+                    providerInfo.authStatus === "needs_login"
+                      ? `点击登录 ${HARNESS_LABEL[thread.provider]}`
+                      : `${HARNESS_LABEL[thread.provider]}${providerInfo.accountLabel ? ` · ${providerInfo.accountLabel}` : ""}（点击管理连接）`
+                  }
+                >
+                  <HarnessBrandIcon provider={thread.provider} size={14} />
+                  <span>{HARNESS_LABEL[thread.provider]}</span>
+                  {providerInfo.authStatus === "needs_login" && (
+                    <span className="select-uninstalled-tag">Login</span>
+                  )}
+                </button>
+              ) : (
+                <span className="composer-harness-badge" title={`当前执行引擎：${HARNESS_LABEL[thread.provider]}`}>
+                  <HarnessBrandIcon provider={thread.provider} size={14} />
+                  <span>{HARNESS_LABEL[thread.provider]}</span>
+                </span>
+              )}
 
               <span className="hub-vsep" aria-hidden="true" />
 
