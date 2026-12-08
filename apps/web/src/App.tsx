@@ -16,6 +16,7 @@ import type {
   WsServerMessage,
 } from "@pilot/contracts";
 import { api, PilotSocket } from "./api.js";
+import { getDesktopBridge } from "./desktopBridge.js";
 import { SidebarLeftIcon, SidebarRightIcon } from "./components/Icons.js";
 import { NewSessionModal, NewSessionPanel } from "./components/NewSessionPanel.js";
 import { RightDrawer, type RightDrawerTab } from "./components/RightDrawer.js";
@@ -113,6 +114,18 @@ export function App() {
       // ignore storage errors
     }
   }, [theme]);
+
+  useEffect(() => {
+    const desktop = getDesktopBridge();
+    if (!desktop) return;
+    document.documentElement.setAttribute("data-desktop", desktop.platform);
+  }, []);
+
+  useEffect(() => {
+    const desktop = getDesktopBridge();
+    if (!desktop) return;
+    void desktop.web.setOccluded(Boolean(newModal || softwareModalThreadId)).catch(() => {});
+  }, [newModal, softwareModalThreadId]);
 
   useEffect(() => {
     api
@@ -341,6 +354,10 @@ export function App() {
   };
 
   const handleDetachSurface = async (bindingId: string) => {
+    const desktop = getDesktopBridge();
+    if (desktop) {
+      void desktop.web.destroy(bindingId).catch(() => {});
+    }
     await api.detachSurface(bindingId);
     setLayout((prev) => closeTabInLayout(prev, surfaceTabId(bindingId)));
     setSurfaceStateByBinding((prev) => {
@@ -367,9 +384,10 @@ export function App() {
     if (webAttachingByThread[thread.id]) return;
     setWebAttachingByThread((prev) => ({ ...prev, [thread.id]: true }));
     try {
+      const desktop = getDesktopBridge();
       const { binding } = await api.attachSurface(thread.id, {
-        adapterId: "ego-browser",
-        targetId: "ego-logged-in-space",
+        adapterId: desktop ? "electron-webview" : "ego-browser",
+        targetId: desktop ? "disbot-chromium-profile" : "ego-logged-in-space",
         policy: "approve_actions",
         initialUrl: "https://github.com",
       });

@@ -9,10 +9,13 @@ import type {
   SurfaceTarget,
 } from "@pilot/contracts";
 import { api } from "../api.js";
+import { getDesktopBridge, type NativeWebViewState } from "../desktopBridge.js";
 import { SurfaceAvatar } from "./AgentAvatar.js";
 import {
   ArrowLeftIcon,
+  ArrowRightIcon,
   CloseIcon,
+  CodeBracketsIcon,
   ExternalLinkIcon,
   HandControlIcon,
   MaximizeIcon,
@@ -52,12 +55,89 @@ interface SurfaceLiveProps {
   onStopAgent?: () => void;
   compact?: boolean;
   fullscreen?: boolean;
+  nativeZIndex?: number;
+  layoutRev?: string;
   onSubscribe: (bindingId: string) => void;
   onUnsubscribe: (bindingId: string) => void;
   onPointer: (bindingId: string, event: SurfacePointerEvent) => void;
   onKey: (bindingId: string, event: SurfaceKeyEvent) => void;
   onTerminalInput: (bindingId: string, data: string) => void;
   onAction: (bindingId: string, action: SurfaceDeviceAction) => void;
+}
+
+/**
+ * Anchors a real native Electron Chromium `WebContentsView` pixel-for-pixel onto
+ * this DOM slot, updating seamlessly on resize, split-pane drag, popover drag, and
+ * full-screen transitions, and detaching cleanly on unmount.
+ */
+function NativeChromiumSlot({
+  bindingId,
+  initialUrl,
+  zIndex = 2,
+  borderRadius = 0,
+  layoutRev,
+}: {
+  bindingId: string;
+  initialUrl?: string;
+  zIndex?: number;
+  borderRadius?: number;
+  layoutRev?: string;
+}) {
+  const slotRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const desktop = getDesktopBridge();
+    const el = slotRef.current;
+    if (!desktop || !el) return;
+
+    let rafId = 0;
+    let lastKey = "";
+
+    const pushBounds = () => {
+      const rect = el.getBoundingClientRect();
+      const x = Math.round(rect.left);
+      const y = Math.round(rect.top);
+      const width = Math.max(0, Math.round(rect.width));
+      const height = Math.max(0, Math.round(rect.height));
+      const key = `${x},${y},${width},${height},${zIndex},${borderRadius}`;
+      if (key === lastKey) return;
+      lastKey = key;
+      void desktop.web
+        .syncBounds({
+          bindingId,
+          url: initialUrl,
+          bounds: { x, y, width, height },
+          visible: width > 12 && height > 12,
+          zIndex,
+          borderRadius,
+        })
+        .catch(() => {});
+    };
+
+    const schedule = () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(pushBounds);
+    };
+
+    pushBounds();
+    const ro = new ResizeObserver(schedule);
+    ro.observe(el);
+    window.addEventListener("resize", schedule);
+    window.addEventListener("scroll", schedule, true);
+
+    const poll = window.setInterval(pushBounds, 80);
+
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      window.clearInterval(poll);
+      ro.disconnect();
+      window.removeEventListener("resize", schedule);
+      window.removeEventListener("scroll", schedule, true);
+      void desktop.web.hide(bindingId).catch(() => {});
+    };
+  }, [bindingId, initialUrl, zIndex, borderRadius, layoutRev]);
+
+  return <div ref={slotRef} className="native-web-slot" />;
 }
 
 export function SurfaceLiveBody({
@@ -68,6 +148,8 @@ export function SurfaceLiveBody({
   onStopAgent,
   compact = false,
   fullscreen = false,
+  nativeZIndex = 2,
+  layoutRev,
   onSubscribe,
   onUnsubscribe,
   onPointer,
@@ -75,18 +157,40 @@ export function SurfaceLiveBody({
   onTerminalInput,
   onAction,
 }: SurfaceLiveProps) {
-  const [urlInput, setUrlInput] = useState(binding.currentUrl ?? "");
+  const desktop = getDesktopBridge();
+  const useNativeBrowser = binding.kind === "browser" && Boolean(desktop);
+  const [nativeState, setNativeState] = useState<NativeWebViewState | null>(null);
+  const [urlInput, setUrlInput] = useState(binding.currentUrl ?? "https://github.com");
+  const [urlFocused, setUrlFocused] = useState(false);
   const [cmdInput, setCmdInput] = useState("");
   const termRef = useRef<HTMLPreElement>(null);
 
   useEffect(() => {
-    setUrlInput(binding.currentUrl ?? "");
-  }, [binding.currentUrl]);
+    if (!useNativeBrowser || !desktop) return;
+    let alive = true;
+    void desktop.web.getState(binding.bindingId).then((st) => {
+      if (alive && st) setNativeState(st);
+    });
+    const off = desktop.web.onState((st) => {
+      if (st.bindingId === binding.bindingId) setNativeState(st);
+    });
+    return () => {
+      alive = false;
+      off();
+    };
+  }, [useNativeBrowser, desktop, binding.bindingId]);
 
   useEffect(() => {
+    if (urlFocused) return;
+    const liveUrl = nativeState?.url || binding.currentUrl || "";
+    if (liveUrl) setUrlInput(liveUrl);
+  }, [nativeState?.url, binding.currentUrl, urlFocused]);
+
+  useEffect(() => {
+    if (useNativeBrowser) return;
     onSubscribe(binding.bindingId);
     return () => onUnsubscribe(binding.bindingId);
-  }, [binding.bindingId, onSubscribe, onUnsubscribe]);
+  }, [binding.bindingId, onSubscribe, onUnsubscribe, useNativeBrowser]);
 
   useEffect(() => {
     if (termRef.current) termRef.current.scrollTop = termRef.current.scrollHeight;
@@ -151,6 +255,44 @@ export function SurfaceLiveBody({
     onAction(binding.bindingId, { type: "resume_agent" });
   };
 
+  const handleBack = () => {
+    if (useNativeBrowser && desktop) {
+      void desktop.web.action(binding.bindingId, "back");
+    } else {
+      onAction(binding.bindingId, { type: "back" });
+    }
+  };
+
+  const handleForward = () => {
+    if (useNativeBrowser && desktop) {
+      void desktop.web.action(binding.bindingId, "forward");
+    } else {
+      onAction(binding.bindingId, { type: "forward" });
+    }
+  };
+
+  const handleReload = () => {
+    if (useNativeBrowser && desktop) {
+      void desktop.web.action(binding.bindingId, "reload");
+    } else {
+      onAction(binding.bindingId, { type: "reload" });
+    }
+  };
+
+  const handleNavigate = (raw: string) => {
+    const trimmed = raw.trim();
+    if (!trimmed) return;
+    const target = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)
+      ? trimmed
+      : /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i.test(trimmed)
+        ? `http://${trimmed}`
+        : `https://${trimmed}`;
+    if (useNativeBrowser && desktop) {
+      void desktop.web.navigate(binding.bindingId, target);
+    }
+    onAction(binding.bindingId, { type: "navigate", url: target });
+  };
+
   return (
     <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
       {binding.kind === "browser" && (
@@ -159,43 +301,75 @@ export function SurfaceLiveBody({
             type="button"
             className="icon-btn"
             style={{ width: 28, height: 28 }}
-            onClick={() => onAction(binding.bindingId, { type: "back" })}
+            disabled={useNativeBrowser && nativeState ? !nativeState.canGoBack : false}
+            onClick={handleBack}
             title="后退"
           >
             <ArrowLeftIcon size={14} />
           </button>
+          {useNativeBrowser && (
+            <button
+              type="button"
+              className="icon-btn"
+              style={{ width: 28, height: 28 }}
+              disabled={nativeState ? !nativeState.canGoForward : true}
+              onClick={handleForward}
+              title="前进"
+            >
+              <ArrowRightIcon size={14} />
+            </button>
+          )}
           <button
             type="button"
             className="icon-btn"
             style={{ width: 28, height: 28 }}
-            onClick={() => onAction(binding.bindingId, { type: "reload" })}
+            onClick={handleReload}
             title="刷新"
           >
             <RefreshIcon size={14} />
           </button>
           <form
-            style={{ display: "flex", flex: 1 }}
+            style={{ display: "flex", flex: 1, minWidth: 0 }}
             onSubmit={(e) => {
               e.preventDefault();
-              if (!urlInput.trim()) return;
-              const target = /^https?:\/\//i.test(urlInput.trim())
-                ? urlInput.trim()
-                : `https://${urlInput.trim()}`;
-              onAction(binding.bindingId, { type: "navigate", url: target });
+              handleNavigate(urlInput);
+              (e.currentTarget.querySelector("input") as HTMLInputElement | null)?.blur();
             }}
           >
             <input
               className="surf-url-input"
               value={urlInput}
+              onFocus={() => setUrlFocused(true)}
+              onBlur={() => setUrlFocused(false)}
               onChange={(e) => setUrlInput(e.target.value)}
               placeholder="输入网址回车跳转..."
             />
           </form>
+          {useNativeBrowser && desktop && (
+            <button
+              type="button"
+              className="icon-btn"
+              style={{ width: 28, height: 28 }}
+              onClick={() => void desktop.web.action(binding.bindingId, "devtools")}
+              title="打开 Chrome DevTools"
+            >
+              <CodeBracketsIcon size={14} />
+            </button>
+          )}
+          {useNativeBrowser && nativeState?.isLoading && <div className="surf-nav-loading" />}
         </div>
       )}
 
-      <div className="surf-stage">
-        {binding.renderMode === "terminal" ? (
+      <div className={`surf-stage ${useNativeBrowser ? "native-host" : ""}`}>
+        {useNativeBrowser ? (
+          <NativeChromiumSlot
+            bindingId={binding.bindingId}
+            initialUrl={binding.currentUrl || "https://github.com"}
+            zIndex={fullscreen ? 40 : nativeZIndex}
+            borderRadius={0}
+            layoutRev={layoutRev}
+          />
+        ) : binding.renderMode === "terminal" ? (
           <div className="surf-term">
             <pre ref={termRef} className="surf-term-log">
               {stripAnsi(terminalText) || `已连接 ${binding.title} (${binding.hostLabel})...\n`}
@@ -269,66 +443,126 @@ export function SurfaceLiveBody({
           <div className="surf-ai-frame" />
         </div>
 
-        {/* Grok Bot / Ego-Lite Floating Contention Control HUD: Take Control & Stop */}
-        <div
-          className={`surf-hud-wrap ${compact ? "compact" : ""} ${binding.renderMode === "terminal" ? "above-term" : ""}`}
-        >
-          <div className={`surf-hud ${compact ? "compact" : ""} ${!isHuman ? "ai-active" : ""}`}>
-            <span className="hud-status">
-              <span className={`hud-dot ${isHuman ? "hud-dot-human" : "hud-dot-live"}`} />
-              <span>
-                {isHuman
-                  ? isAgentRunning
-                    ? "已接管 · Agent 等待中"
-                    : compact
-                      ? "你正在操作"
-                      : "你正在操作 · 与其他 Agent 互不干扰"
-                  : isAgentRunning
-                    ? "Agent 正在操作"
-                    : compact
-                      ? "Agent 控制中"
-                      : "Agent 控制中 · 复用登录态"}
+        {/* Floating Contention Control HUD for non-native (stream/terminal) surfaces */}
+        {!useNativeBrowser && (
+          <div
+            className={`surf-hud-wrap ${compact ? "compact" : ""} ${binding.renderMode === "terminal" ? "above-term" : ""}`}
+          >
+            <div className={`surf-hud ${compact ? "compact" : ""} ${!isHuman ? "ai-active" : ""}`}>
+              <span className="hud-status">
+                <span className={`hud-dot ${isHuman ? "hud-dot-human" : "hud-dot-live"}`} />
+                <span>
+                  {isHuman
+                    ? isAgentRunning
+                      ? "已接管 · Agent 等待中"
+                      : compact
+                        ? "你正在操作"
+                        : "你正在操作 · 与其他 Agent 互不干扰"
+                    : isAgentRunning
+                      ? "Agent 正在操作"
+                      : compact
+                        ? "Agent 控制中"
+                        : "Agent 控制中 · 复用登录态"}
+                </span>
               </span>
-            </span>
 
-            <div className="hud-actions">
-              {isHuman ? (
-                <button
-                  type="button"
-                  className="hud-btn hud-btn-primary"
-                  onClick={handleHandBack}
-                  title="把控制权交还给 Agent 继续执行"
-                >
-                  <SparkleThinIcon size={13} />
-                  <span>交还 Agent</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="hud-btn hud-btn-primary"
-                  onClick={handleTakeControl}
-                  title="立刻接管鼠标与键盘控制权（Take Control）"
-                >
-                  <HandControlIcon size={13} />
-                  <span>Take Control</span>
-                </button>
-              )}
+              <div className="hud-actions">
+                {isHuman ? (
+                  <button
+                    type="button"
+                    className="hud-btn hud-btn-primary"
+                    onClick={handleHandBack}
+                    title="把控制权交还给 Agent 继续执行"
+                  >
+                    <SparkleThinIcon size={13} />
+                    <span>交还 Agent</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="hud-btn hud-btn-primary"
+                    onClick={handleTakeControl}
+                    title="立刻接管鼠标与键盘控制权（Take Control）"
+                  >
+                    <HandControlIcon size={13} />
+                    <span>Take Control</span>
+                  </button>
+                )}
 
-              {(!isHuman || isAgentRunning) && (
-                <button
-                  type="button"
-                  className="hud-btn hud-btn-stop"
-                  onClick={handleStopAndTakeControl}
-                  title="立即停止 Agent 对当前窗口的操作（Stop）"
-                >
-                  <StopSquareIcon size={11} />
-                  <span>Stop</span>
-                </button>
-              )}
+                {(!isHuman || isAgentRunning) && (
+                  <button
+                    type="button"
+                    className="hud-btn hud-btn-stop"
+                    onClick={handleStopAndTakeControl}
+                    title="立即停止 Agent 对当前窗口的操作（Stop）"
+                  >
+                    <StopSquareIcon size={11} />
+                    <span>Stop</span>
+                  </button>
+                )}
+              </div>
             </div>
           </div>
-        </div>
+        )}
       </div>
+
+      {/* Flush Native Bottom Control Dock (always visible & clickable below WebContentsView) */}
+      {useNativeBrowser && (
+        <div className={`surf-native-dock ${compact ? "compact" : ""} ${!isHuman ? "ai-active" : ""}`}>
+          <span className="hud-status">
+            <span className={`hud-dot ${isHuman ? "hud-dot-human" : "hud-dot-live"}`} />
+            <span>
+              {isHuman
+                ? isAgentRunning
+                  ? "已接管 · Agent 等待中"
+                  : compact
+                    ? "Chromium · 你正在操作"
+                    : "内置 Chromium 内核 · 持久登录态 · 与其他 Agent 互不干扰"
+                : isAgentRunning
+                  ? "Agent 正在操作"
+                  : compact
+                    ? "Agent 控制中"
+                    : "Agent 控制中 · 内置 Chromium 持久登录态"}
+            </span>
+          </span>
+
+          <div className="hud-actions">
+            {isHuman ? (
+              <button
+                type="button"
+                className="hud-btn hud-btn-primary"
+                onClick={handleHandBack}
+                title="把控制权交还给 Agent 继续执行"
+              >
+                <SparkleThinIcon size={13} />
+                <span>交还 Agent</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="hud-btn hud-btn-primary"
+                onClick={handleTakeControl}
+                title="立刻接管鼠标与键盘控制权（Take Control）"
+              >
+                <HandControlIcon size={13} />
+                <span>Take Control</span>
+              </button>
+            )}
+
+            {(!isHuman || isAgentRunning) && (
+              <button
+                type="button"
+                className="hud-btn hud-btn-stop"
+                onClick={handleStopAndTakeControl}
+                title="立即停止 Agent 对当前窗口的操作（Stop）"
+              >
+                <StopSquareIcon size={11} />
+                <span>Stop</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -568,6 +802,8 @@ export function IntentSurfacePopover({
           isAgentRunning={isAgentRunning}
           onStopAgent={onStopAgent}
           compact
+          nativeZIndex={zIndex}
+          layoutRev={`${box.x},${box.y},${box.w},${box.h},${zIndex}`}
           onSubscribe={onSubscribe}
           onUnsubscribe={onUnsubscribe}
           onPointer={onPointer}

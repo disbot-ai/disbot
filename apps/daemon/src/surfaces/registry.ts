@@ -14,6 +14,7 @@ import type {
 import type { PilotDb } from "../db.js";
 import type { SurfaceAdapter, SurfaceSession } from "./base.js";
 import { EgoBrowserSurfaceAdapter } from "./browser-ego.js";
+import { ElectronBrowserSurfaceAdapter } from "./browser-electron.js";
 import { CuaDesktopSurfaceAdapter } from "./desktop-cua.js";
 import { PhoneSurfaceAdapter, RemoteDesktopSurfaceAdapter } from "./remote-and-phone.js";
 import { CliSurfaceAdapter } from "./terminal-cli.js";
@@ -34,6 +35,7 @@ export class SurfaceRegistry {
     private db: PilotDb,
     private listeners: SurfaceHubListeners,
   ) {
+    this.register(new ElectronBrowserSurfaceAdapter());
     this.register(new EgoBrowserSurfaceAdapter());
     this.register(new CliSurfaceAdapter());
     this.register(new CuaDesktopSurfaceAdapter());
@@ -134,8 +136,46 @@ export class SurfaceRegistry {
     return updated;
   }
 
+  private async ensureActiveSession(bindingId: string): Promise<SurfaceSession | undefined> {
+    const existing = this.sessions.get(bindingId);
+    if (existing) return existing;
+
+    const binding = this.bindings.get(bindingId);
+    if (!binding) return undefined;
+
+    // When Disbot Desktop's built-in Chromium kernel is live, lazily hydrate browser bindings
+    const adapter =
+      binding.kind === "browser" && binding.adapterId === "electron-webview"
+        ? this.adapters.get("electron-webview")
+        : binding.kind === "browser"
+          ? (await this.adapters.get("electron-webview")?.detect())?.installed
+            ? this.adapters.get("electron-webview")
+            : this.adapters.get(binding.adapterId)
+          : undefined;
+    if (!adapter) return undefined;
+
+    const session = await adapter.attach(binding, {
+      onFrame: (frame) => this.listeners.onFrame(frame),
+      onTerminalData: (chunk) => this.listeners.onTerminalData(chunk),
+      onBindingUpdate: (patch) => {
+        const cur = this.bindings.get(bindingId);
+        if (!cur) return;
+        const next: SurfaceBinding = { ...cur, ...patch, updatedAt: Date.now() };
+        this.bindings.set(bindingId, next);
+        this.db.upsertSurfaceBinding(next);
+        this.listeners.onBindingUpdated(next);
+      },
+      onHandoffRequested: (reason) => {
+        const cur = this.bindings.get(bindingId);
+        if (cur) this.listeners.onHandoffRequested(cur, reason);
+      },
+    });
+    this.sessions.set(bindingId, session);
+    return session;
+  }
+
   async startStream(bindingId: string): Promise<void> {
-    const session = this.sessions.get(bindingId);
+    const session = await this.ensureActiveSession(bindingId);
     if (session) await session.startStream();
   }
 
@@ -145,12 +185,12 @@ export class SurfaceRegistry {
   }
 
   async sendPointer(bindingId: string, event: SurfacePointerEvent): Promise<void> {
-    const session = this.sessions.get(bindingId);
+    const session = await this.ensureActiveSession(bindingId);
     if (session) await session.sendPointer(event);
   }
 
   async sendKey(bindingId: string, event: SurfaceKeyEvent): Promise<void> {
-    const session = this.sessions.get(bindingId);
+    const session = await this.ensureActiveSession(bindingId);
     if (session) await session.sendKey(event);
   }
 
@@ -165,7 +205,7 @@ export class SurfaceRegistry {
   }
 
   async performAction(bindingId: string, action: SurfaceDeviceAction): Promise<void> {
-    const session = this.sessions.get(bindingId);
+    const session = await this.ensureActiveSession(bindingId);
     if (session) {
       await session.performAction(action);
       return;
@@ -196,7 +236,7 @@ export class SurfaceRegistry {
   }
 
   async snapshot(bindingId: string): Promise<SurfaceSnapshot> {
-    const session = this.sessions.get(bindingId);
+    const session = await this.ensureActiveSession(bindingId);
     if (!session) throw new Error(`Surface ${bindingId} is not active.`);
     return session.snapshot();
   }

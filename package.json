@@ -8,6 +8,8 @@
     "dev": "pnpm --parallel --filter @pilot/daemon --filter @pilot/web dev",
     "dev:daemon": "pnpm --filter @pilot/daemon dev",
     "dev:web": "pnpm --filter @pilot/web dev",
+    "dev:desktop": "pnpm --filter @pilot/desktop dev",
+    "desktop": "pnpm build && pnpm --filter @pilot/desktop start",
     "build": "pnpm -r build",
     "typecheck": "pnpm --filter @pilot/contracts build && pnpm -r typecheck",
     "test": "pnpm --filter @pilot/daemon test"
@@ -16,6 +18,6 @@
     "node": ">=22.13.0"
   },
   "pnpm": {
-    "onlyBuiltDependencies": ["esbuild"]
+    "onlyBuiltDependencies": ["esbuild", "electron"]
   }
 }

@@ -85,6 +85,33 @@ export async function handleSurfaceMcpRequest(
           },
         },
         {
+          name: "surface_click",
+          description:
+            "Click at normalized viewport coordinates (xNorm, yNorm in 0..1) on an attached browser or desktop surface.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              bindingId: { type: "string" },
+              xNorm: { type: "number" },
+              yNorm: { type: "number" },
+            },
+            required: ["bindingId", "xNorm", "yNorm"],
+          },
+        },
+        {
+          name: "surface_type",
+          description: "Type text or press a key (e.g. Enter, Tab, Escape) into the focused element of an attached surface.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              bindingId: { type: "string" },
+              text: { type: "string" },
+              key: { type: "string" },
+            },
+            required: ["bindingId"],
+          },
+        },
+        {
           name: "surface_handoff",
           description:
             "Request the human user to take over an attached surface (e.g. for 2FA, login, payment, or Face ID).",
@@ -129,9 +156,45 @@ export async function handleSurfaceMcpRequest(
         if (b.policy === "read_only") {
           throw new Error("Surface policy is read_only; navigation denied.");
         }
+        if (b.controlOwner === "human") {
+          throw new Error("User currently has Take Control on this surface; wait until control is handed back.");
+        }
         await surfaces.performAction(b.bindingId, { type: "navigate", url: String(args.url ?? "") });
         return reply({
           content: [{ type: "text", text: `Navigated ${b.bindingId} to ${String(args.url ?? "")}` }],
+        });
+      }
+      if (name === "surface_click") {
+        const b = resolveBinding(typeof args.bindingId === "string" ? args.bindingId : undefined);
+        if (b.policy === "read_only") {
+          throw new Error("Surface policy is read_only; click denied.");
+        }
+        if (b.controlOwner === "human") {
+          throw new Error("User currently has Take Control on this surface; wait until control is handed back.");
+        }
+        const xNorm = Number(args.xNorm ?? 0.5);
+        const yNorm = Number(args.yNorm ?? 0.5);
+        await surfaces.sendPointer(b.bindingId, { type: "click", xNorm, yNorm, button: "left" });
+        return reply({
+          content: [{ type: "text", text: `Clicked (${xNorm.toFixed(3)}, ${yNorm.toFixed(3)}) on ${b.bindingId}` }],
+        });
+      }
+      if (name === "surface_type") {
+        const b = resolveBinding(typeof args.bindingId === "string" ? args.bindingId : undefined);
+        if (b.policy === "read_only") {
+          throw new Error("Surface policy is read_only; keyboard input denied.");
+        }
+        if (b.controlOwner === "human") {
+          throw new Error("User currently has Take Control on this surface; wait until control is handed back.");
+        }
+        if (typeof args.text === "string" && args.text.length > 0) {
+          await surfaces.sendKey(b.bindingId, { type: "text", text: args.text });
+        }
+        if (typeof args.key === "string" && args.key.length > 0) {
+          await surfaces.sendKey(b.bindingId, { type: "press", key: args.key });
+        }
+        return reply({
+          content: [{ type: "text", text: `Sent keyboard input to ${b.bindingId}` }],
         });
       }
       if (name === "surface_handoff") {
