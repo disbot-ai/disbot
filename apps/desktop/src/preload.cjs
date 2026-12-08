@@ -2,8 +2,8 @@ const { contextBridge, ipcRenderer } = require("electron");
 
 /**
  * Safe Preload Bridge exposed as `window.disbotDesktop`.
- * Enables the React UI to anchor, resize, navigate, search, and handle
- * real browser shortcuts for native Electron Chromium `WebContentsView` surfaces.
+ * Exposes multi-tab native Chromium `WebContentsView` orchestration,
+ * real browser shortcuts, and Find-in-Page IPC to the React renderer.
  */
 contextBridge.exposeInMainWorld("disbotDesktop", {
   platform: process.platform,
@@ -16,6 +16,10 @@ contextBridge.exposeInMainWorld("disbotDesktop", {
     setOccluded: (occluded) => ipcRenderer.invoke("disbot:web:setOccluded", Boolean(occluded)),
     navigate: (bindingId, url) => ipcRenderer.invoke("disbot:web:navigate", bindingId, url),
     action: (bindingId, type) => ipcRenderer.invoke("disbot:web:action", bindingId, type),
+    newTab: (bindingId, url) => ipcRenderer.invoke("disbot:web:newTab", bindingId, url),
+    selectTab: (bindingId, tabId) => ipcRenderer.invoke("disbot:web:selectTab", bindingId, tabId),
+    closeTab: (bindingId, tabId) => ipcRenderer.invoke("disbot:web:closeTab", bindingId, tabId),
+    reopenTab: (bindingId) => ipcRenderer.invoke("disbot:web:reopenTab", bindingId),
     find: (bindingId, text, opts) => ipcRenderer.invoke("disbot:web:find", bindingId, text, opts),
     stopFind: (bindingId) => ipcRenderer.invoke("disbot:web:stopFind", bindingId),
     getState: (bindingId) => ipcRenderer.invoke("disbot:web:getState", bindingId),

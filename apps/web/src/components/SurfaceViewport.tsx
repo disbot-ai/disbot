@@ -17,11 +17,13 @@ import {
   CloseIcon,
   CodeBracketsIcon,
   ExternalLinkIcon,
+  GlobeIcon,
   HandControlIcon,
   MaximizeIcon,
   MinimizeIcon,
   MinusIcon,
   PipFloatIcon,
+  PlusIcon,
   RefreshIcon,
   SidebarLeftIcon,
   SparkleThinIcon,
@@ -212,9 +214,12 @@ export function SurfaceLiveBody({
 
   useEffect(() => {
     if (urlFocused) return;
-    const liveUrl = nativeState?.url || binding.currentUrl || "";
-    if (liveUrl) setUrlInput(liveUrl);
-  }, [nativeState?.url, binding.currentUrl, urlFocused]);
+    if (useNativeBrowser && nativeState) {
+      setUrlInput(nativeState.url);
+    } else if (binding.currentUrl) {
+      setUrlInput(binding.currentUrl);
+    }
+  }, [useNativeBrowser, nativeState?.url, nativeState?.activeTabId, binding.currentUrl, urlFocused]);
 
   useEffect(() => {
     if (useNativeBrowser) return;
@@ -325,6 +330,67 @@ export function SurfaceLiveBody({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
+      {useNativeBrowser && desktop && (
+        <div className="surf-tabstrip">
+          <div className="surf-tabstrip-scroll">
+            {(nativeState?.tabs ?? []).map((t) => {
+              const active = t.tabId === nativeState?.activeTabId;
+              return (
+                <div
+                  key={t.tabId}
+                  role="tab"
+                  aria-selected={active}
+                  className={`surf-tab-item ${active ? "active" : ""}`}
+                  onClick={() => void desktop.web.selectTab(binding.bindingId, t.tabId)}
+                  onMouseDown={(e) => {
+                    if (e.button === 1) {
+                      e.preventDefault();
+                      void desktop.web.closeTab(binding.bindingId, t.tabId);
+                    }
+                  }}
+                  title={t.url ? `${t.title}\n${t.url}` : t.title}
+                >
+                  {t.favicon ? (
+                    <img
+                      className="surf-tab-favicon"
+                      src={t.favicon}
+                      alt=""
+                      onError={(e) => {
+                        (e.currentTarget as HTMLImageElement).style.display = "none";
+                      }}
+                    />
+                  ) : (
+                    <span className="surf-tab-icon-fallback">
+                      <GlobeIcon size={12} />
+                    </span>
+                  )}
+                  <span className="surf-tab-title">{t.title || "New Tab"}</span>
+                  <button
+                    type="button"
+                    className="surf-tab-close"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void desktop.web.closeTab(binding.bindingId, t.tabId);
+                    }}
+                    title="Close Tab (⌘W)"
+                  >
+                    <CloseIcon size={11} />
+                  </button>
+                </div>
+              );
+            })}
+            <button
+              type="button"
+              className="surf-tab-new"
+              onClick={() => void desktop.web.newTab(binding.bindingId)}
+              title="New Tab (⌘T)"
+            >
+              <PlusIcon size={13} />
+            </button>
+          </div>
+        </div>
+      )}
+
       {binding.kind === "browser" && (
         <div className="surf-nav">
           <button

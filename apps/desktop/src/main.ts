@@ -101,6 +101,18 @@ function registerIpcHandlers(bk: BrowserKernel): void {
         | "zoom_reset",
     ) => bk.performAction(bindingId, type),
   );
+  ipcMain.handle("disbot:web:newTab", (_e, bindingId: string, url?: string) =>
+    bk.newTab(bindingId, url),
+  );
+  ipcMain.handle("disbot:web:selectTab", (_e, bindingId: string, tabId: string) =>
+    bk.selectTab(bindingId, tabId),
+  );
+  ipcMain.handle("disbot:web:closeTab", (_e, bindingId: string, tabId?: string) =>
+    bk.closeTab(bindingId, tabId),
+  );
+  ipcMain.handle("disbot:web:reopenTab", (_e, bindingId: string) =>
+    bk.reopenClosedTab(bindingId),
+  );
   ipcMain.handle(
     "disbot:web:find",
     (_e, bindingId: string, text: string, opts?: { forward?: boolean; findNext?: boolean }) => {
@@ -158,30 +170,77 @@ function setupApplicationMenu(bk: BrowserKernel): void {
       ],
     },
     {
+      label: "Tab",
+      submenu: [
+        {
+          label: "New Tab",
+          accelerator: "CmdOrCtrl+T",
+          click: () => {
+            const s = bk.getFocusedOrActiveSurface();
+            if (s) bk.newTab(s.bindingId);
+          },
+        },
+        {
+          label: "Reopen Closed Tab",
+          accelerator: "CmdOrCtrl+Shift+T",
+          click: () => {
+            const s = bk.getFocusedOrActiveSurface();
+            if (s) bk.reopenClosedTab(s.bindingId);
+          },
+        },
+        {
+          label: "Close Tab",
+          accelerator: "CmdOrCtrl+W",
+          click: () => {
+            const s = bk.getFocusedOrActiveSurface();
+            if (s) bk.closeTab(s.bindingId);
+            else mainWindow?.close();
+          },
+        },
+        { type: "separator" },
+        {
+          label: "Next Tab",
+          accelerator: isMac ? "Cmd+Alt+Right" : "Ctrl+Tab",
+          click: () => {
+            const s = bk.getFocusedOrActiveSurface();
+            if (s) bk.cycleTab(s.bindingId, 1);
+          },
+        },
+        {
+          label: "Previous Tab",
+          accelerator: isMac ? "Cmd+Alt+Left" : "Ctrl+Shift+Tab",
+          click: () => {
+            const s = bk.getFocusedOrActiveSurface();
+            if (s) bk.cycleTab(s.bindingId, -1);
+          },
+        },
+      ],
+    },
+    {
       label: "Navigate",
       submenu: [
         {
           label: "Back",
           accelerator: isMac ? "Cmd+[" : "Alt+Left",
           click: () => {
-            const v = bk.getFocusedOrActiveView();
-            if (v) void bk.performAction(v.bindingId, "back");
+            const s = bk.getFocusedOrActiveSurface();
+            if (s) void bk.performAction(s.bindingId, "back");
           },
         },
         {
           label: "Forward",
           accelerator: isMac ? "Cmd+]" : "Alt+Right",
           click: () => {
-            const v = bk.getFocusedOrActiveView();
-            if (v) void bk.performAction(v.bindingId, "forward");
+            const s = bk.getFocusedOrActiveSurface();
+            if (s) void bk.performAction(s.bindingId, "forward");
           },
         },
         {
           label: "Reload Page",
           accelerator: "CmdOrCtrl+R",
           click: () => {
-            const v = bk.getFocusedOrActiveView();
-            if (v) void bk.performAction(v.bindingId, "reload");
+            const s = bk.getFocusedOrActiveSurface();
+            if (s) void bk.performAction(s.bindingId, "reload");
             else mainWindow?.webContents.reload();
           },
         },
@@ -189,8 +248,8 @@ function setupApplicationMenu(bk: BrowserKernel): void {
           label: "Hard Reload Page",
           accelerator: "CmdOrCtrl+Shift+R",
           click: () => {
-            const v = bk.getFocusedOrActiveView();
-            if (v) void bk.performAction(v.bindingId, "reload_hard");
+            const s = bk.getFocusedOrActiveSurface();
+            if (s) void bk.performAction(s.bindingId, "reload_hard");
             else mainWindow?.webContents.reloadIgnoringCache();
           },
         },
@@ -209,24 +268,24 @@ function setupApplicationMenu(bk: BrowserKernel): void {
           label: "Zoom In",
           accelerator: "CmdOrCtrl+Plus",
           click: () => {
-            const v = bk.getFocusedOrActiveView();
-            if (v) void bk.performAction(v.bindingId, "zoom_in");
+            const s = bk.getFocusedOrActiveSurface();
+            if (s) void bk.performAction(s.bindingId, "zoom_in");
           },
         },
         {
           label: "Zoom Out",
           accelerator: "CmdOrCtrl+-",
           click: () => {
-            const v = bk.getFocusedOrActiveView();
-            if (v) void bk.performAction(v.bindingId, "zoom_out");
+            const s = bk.getFocusedOrActiveSurface();
+            if (s) void bk.performAction(s.bindingId, "zoom_out");
           },
         },
         {
           label: "Actual Size",
           accelerator: "CmdOrCtrl+0",
           click: () => {
-            const v = bk.getFocusedOrActiveView();
-            if (v) void bk.performAction(v.bindingId, "zoom_reset");
+            const s = bk.getFocusedOrActiveSurface();
+            if (s) void bk.performAction(s.bindingId, "zoom_reset");
           },
         },
         { type: "separator" },
@@ -234,8 +293,8 @@ function setupApplicationMenu(bk: BrowserKernel): void {
           label: "Toggle Page DevTools",
           accelerator: isMac ? "Cmd+Alt+I" : "Ctrl+Shift+I",
           click: () => {
-            const v = bk.getFocusedOrActiveView();
-            if (v) void bk.performAction(v.bindingId, "devtools");
+            const s = bk.getFocusedOrActiveSurface();
+            if (s) void bk.performAction(s.bindingId, "devtools");
             else mainWindow?.webContents.toggleDevTools();
           },
         },
@@ -281,6 +340,28 @@ async function createMainWindow(): Promise<void> {
       nodeIntegration: false,
       sandbox: true,
     },
+  });
+
+  mainWindow.webContents.on("before-input-event", (event, input) => {
+    if (input.type !== "keyDown" || !kernel) return;
+    const mod = isMac ? input.meta : input.control;
+    const key = input.key.toLowerCase();
+    const active = kernel.getFocusedOrActiveSurface();
+    if (!active) return;
+
+    if (mod && !input.shift && !input.alt && /^[1-9]$/.test(key)) {
+      event.preventDefault();
+      const num = Number(key);
+      const idx = num === 9 ? active.tabs.length - 1 : num - 1;
+      const target = active.tabs[idx];
+      if (target) kernel.selectTab(active.bindingId, target.tabId);
+      return;
+    }
+
+    if (input.control && key === "tab") {
+      event.preventDefault();
+      kernel.cycleTab(active.bindingId, input.shift ? -1 : 1);
+    }
   });
 
   mainWindow.on("closed", () => {

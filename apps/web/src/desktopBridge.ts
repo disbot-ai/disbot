@@ -14,8 +14,18 @@ export interface NativeWebViewSyncPayload {
   borderRadius?: number;
 }
 
+export interface NativeWebTabInfo {
+  tabId: string;
+  url: string;
+  title: string;
+  favicon?: string;
+  isLoading: boolean;
+}
+
 export interface NativeWebViewState {
   bindingId: string;
+  activeTabId: string;
+  tabs: NativeWebTabInfo[];
   url: string;
   title: string;
   isLoading: boolean;
@@ -57,6 +67,10 @@ export interface DisbotDesktopBridge {
         | "zoom_out"
         | "zoom_reset",
     ): Promise<NativeWebViewState>;
+    newTab(bindingId: string, url?: string): Promise<NativeWebViewState>;
+    selectTab(bindingId: string, tabId: string): Promise<NativeWebViewState | null>;
+    closeTab(bindingId: string, tabId?: string): Promise<NativeWebViewState | null>;
+    reopenTab(bindingId: string): Promise<NativeWebViewState | null>;
     find(
       bindingId: string,
       text: string,
