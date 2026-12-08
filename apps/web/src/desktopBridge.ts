@@ -23,6 +23,17 @@ export interface NativeWebViewState {
   canGoForward: boolean;
 }
 
+export interface NativeWebViewShortcutEvent {
+  bindingId: string;
+  action: "focus_url" | "find" | "escape";
+}
+
+export interface NativeWebViewFindResult {
+  bindingId: string;
+  activeMatchOrdinal: number;
+  matches: number;
+}
+
 export interface DisbotDesktopBridge {
   platform: string;
   engine: "electron-chromium";
@@ -35,10 +46,27 @@ export interface DisbotDesktopBridge {
     navigate(bindingId: string, url: string): Promise<NativeWebViewState>;
     action(
       bindingId: string,
-      type: "back" | "forward" | "reload" | "devtools" | "focus",
+      type:
+        | "back"
+        | "forward"
+        | "reload"
+        | "reload_hard"
+        | "devtools"
+        | "focus"
+        | "zoom_in"
+        | "zoom_out"
+        | "zoom_reset",
     ): Promise<NativeWebViewState>;
+    find(
+      bindingId: string,
+      text: string,
+      opts?: { forward?: boolean; findNext?: boolean },
+    ): Promise<{ ok: boolean }>;
+    stopFind(bindingId: string): Promise<{ ok: boolean }>;
     getState(bindingId: string): Promise<NativeWebViewState | null>;
     onState(listener: (state: NativeWebViewState) => void): () => void;
+    onShortcut(listener: (ev: NativeWebViewShortcutEvent) => void): () => void;
+    onFindResult(listener: (res: NativeWebViewFindResult) => void): () => void;
   };
 }
 

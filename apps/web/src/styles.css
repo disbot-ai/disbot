@@ -3124,6 +3124,42 @@ textarea {
   pointer-events: none;
 }
 
+.surf-find-bar {
+  height: 38px;
+  padding: 0 10px 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--sidebar);
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.surf-find-input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-size: var(--fs-meta);
+  outline: none;
+}
+
+.surf-find-input:focus {
+  border-color: var(--border-strong);
+}
+
+.surf-find-count {
+  font-size: var(--fs-meta);
+  color: var(--text-3);
+  min-width: 44px;
+  text-align: right;
+  flex-shrink: 0;
+}
+
 @keyframes nav-load-slide {
   0% { background-position: -40% 0; }
   100% { background-position: 140% 0; }

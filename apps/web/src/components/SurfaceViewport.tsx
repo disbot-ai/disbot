@@ -162,8 +162,13 @@ export function SurfaceLiveBody({
   const [nativeState, setNativeState] = useState<NativeWebViewState | null>(null);
   const [urlInput, setUrlInput] = useState(binding.currentUrl ?? "https://github.com");
   const [urlFocused, setUrlFocused] = useState(false);
+  const [findOpen, setFindOpen] = useState(false);
+  const [findQuery, setFindQuery] = useState("");
+  const [findStats, setFindStats] = useState({ active: 0, total: 0 });
   const [cmdInput, setCmdInput] = useState("");
   const termRef = useRef<HTMLPreElement>(null);
+  const urlInputRef = useRef<HTMLInputElement>(null);
+  const findInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!useNativeBrowser || !desktop) return;
@@ -171,12 +176,37 @@ export function SurfaceLiveBody({
     void desktop.web.getState(binding.bindingId).then((st) => {
       if (alive && st) setNativeState(st);
     });
-    const off = desktop.web.onState((st) => {
+    const offState = desktop.web.onState((st) => {
       if (st.bindingId === binding.bindingId) setNativeState(st);
+    });
+    const offShortcut = desktop.web.onShortcut((ev) => {
+      if (ev.bindingId !== binding.bindingId) return;
+      if (ev.action === "focus_url") {
+        setTimeout(() => {
+          urlInputRef.current?.focus();
+          urlInputRef.current?.select();
+        }, 0);
+      } else if (ev.action === "find") {
+        setFindOpen(true);
+        setTimeout(() => {
+          findInputRef.current?.focus();
+          findInputRef.current?.select();
+        }, 0);
+      } else if (ev.action === "escape") {
+        setFindOpen(false);
+        void desktop.web.stopFind(binding.bindingId);
+      }
+    });
+    const offFind = desktop.web.onFindResult((res) => {
+      if (res.bindingId === binding.bindingId) {
+        setFindStats({ active: res.activeMatchOrdinal, total: res.matches });
+      }
     });
     return () => {
       alive = false;
-      off();
+      offState();
+      offShortcut();
+      offFind();
     };
   }, [useNativeBrowser, desktop, binding.bindingId]);
 
@@ -337,12 +367,21 @@ export function SurfaceLiveBody({
             }}
           >
             <input
+              ref={urlInputRef}
               className="surf-url-input"
               value={urlInput}
               onFocus={() => setUrlFocused(true)}
               onBlur={() => setUrlFocused(false)}
               onChange={(e) => setUrlInput(e.target.value)}
-              placeholder="输入网址回车跳转..."
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  e.currentTarget.blur();
+                  if (useNativeBrowser && desktop) {
+                    void desktop.web.action(binding.bindingId, "focus");
+                  }
+                }
+              }}
+              placeholder="输入网址回车跳转... (⌘L)"
             />
           </form>
           {useNativeBrowser && desktop && (
@@ -351,12 +390,90 @@ export function SurfaceLiveBody({
               className="icon-btn"
               style={{ width: 28, height: 28 }}
               onClick={() => void desktop.web.action(binding.bindingId, "devtools")}
-              title="打开 Chrome DevTools"
+              title="打开 Chrome DevTools (⌥⌘I)"
             >
               <CodeBracketsIcon size={14} />
             </button>
           )}
           {useNativeBrowser && nativeState?.isLoading && <div className="surf-nav-loading" />}
+        </div>
+      )}
+
+      {useNativeBrowser && desktop && findOpen && (
+        <div className="surf-find-bar">
+          <input
+            ref={findInputRef}
+            className="surf-find-input"
+            value={findQuery}
+            onChange={(e) => {
+              const q = e.target.value;
+              setFindQuery(q);
+              void desktop.web.find(binding.bindingId, q, { forward: true, findNext: false });
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                if (findQuery) {
+                  void desktop.web.find(binding.bindingId, findQuery, {
+                    forward: !e.shiftKey,
+                    findNext: true,
+                  });
+                }
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                setFindOpen(false);
+                void desktop.web.stopFind(binding.bindingId);
+                void desktop.web.action(binding.bindingId, "focus");
+              }
+            }}
+            placeholder="Find in page..."
+          />
+          <span className="surf-find-count tabular">
+            {findQuery ? `${findStats.active} / ${findStats.total}` : ""}
+          </span>
+          <button
+            type="button"
+            className="icon-btn"
+            style={{ width: 26, height: 26 }}
+            disabled={!findQuery}
+            onClick={() =>
+              void desktop.web.find(binding.bindingId, findQuery, {
+                forward: false,
+                findNext: true,
+              })
+            }
+            title="Previous (⇧↵)"
+          >
+            <ArrowLeftIcon size={13} />
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            style={{ width: 26, height: 26 }}
+            disabled={!findQuery}
+            onClick={() =>
+              void desktop.web.find(binding.bindingId, findQuery, {
+                forward: true,
+                findNext: true,
+              })
+            }
+            title="Next (↵)"
+          >
+            <ArrowRightIcon size={13} />
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            style={{ width: 26, height: 26 }}
+            onClick={() => {
+              setFindOpen(false);
+              void desktop.web.stopFind(binding.bindingId);
+              void desktop.web.action(binding.bindingId, "focus");
+            }}
+            title="Close (Esc)"
+          >
+            <CloseIcon size={13} />
+          </button>
         </div>
       )}
 

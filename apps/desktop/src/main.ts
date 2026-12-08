@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { app, BrowserWindow, ipcMain } from "electron";
+import { app, BrowserWindow, ipcMain, Menu, type MenuItemConstructorOptions } from "electron";
 import { BrowserKernel, type WebViewSyncPayload } from "./browserKernel.js";
 import { startKernelBridgeServer } from "./kernelServer.js";
 
@@ -86,10 +86,181 @@ function registerIpcHandlers(bk: BrowserKernel): void {
   );
   ipcMain.handle(
     "disbot:web:action",
-    (_e, bindingId: string, type: "back" | "forward" | "reload" | "devtools" | "focus") =>
-      bk.performAction(bindingId, type),
+    (
+      _e,
+      bindingId: string,
+      type:
+        | "back"
+        | "forward"
+        | "reload"
+        | "reload_hard"
+        | "devtools"
+        | "focus"
+        | "zoom_in"
+        | "zoom_out"
+        | "zoom_reset",
+    ) => bk.performAction(bindingId, type),
   );
+  ipcMain.handle(
+    "disbot:web:find",
+    (_e, bindingId: string, text: string, opts?: { forward?: boolean; findNext?: boolean }) => {
+      bk.findInPage(bindingId, text, opts);
+      return { ok: true };
+    },
+  );
+  ipcMain.handle("disbot:web:stopFind", (_e, bindingId: string) => {
+    bk.stopFindInPage(bindingId);
+    return { ok: true };
+  });
   ipcMain.handle("disbot:web:getState", (_e, bindingId: string) => bk.getState(bindingId));
+}
+
+function setupApplicationMenu(bk: BrowserKernel): void {
+  const isMac = process.platform === "darwin";
+
+  const template: MenuItemConstructorOptions[] = [
+    ...(isMac
+      ? [
+          {
+            label: app.name,
+            submenu: [
+              { role: "about" as const },
+              { type: "separator" as const },
+              { role: "services" as const },
+              { type: "separator" as const },
+              { role: "hide" as const },
+              { role: "hideOthers" as const },
+              { role: "unhide" as const },
+              { type: "separator" as const },
+              { role: "quit" as const },
+            ],
+          },
+        ]
+      : []),
+    {
+      label: "Edit",
+      submenu: [
+        { role: "undo" },
+        { role: "redo" },
+        { type: "separator" },
+        { role: "cut" },
+        { role: "copy" },
+        { role: "paste" },
+        ...(isMac ? [{ role: "pasteAndMatchStyle" as const }] : []),
+        { role: "delete" },
+        { role: "selectAll" },
+        { type: "separator" },
+        {
+          label: "Find in Page",
+          accelerator: "CmdOrCtrl+F",
+          click: () => bk.triggerShortcutOnActive("find"),
+        },
+      ],
+    },
+    {
+      label: "Navigate",
+      submenu: [
+        {
+          label: "Back",
+          accelerator: isMac ? "Cmd+[" : "Alt+Left",
+          click: () => {
+            const v = bk.getFocusedOrActiveView();
+            if (v) void bk.performAction(v.bindingId, "back");
+          },
+        },
+        {
+          label: "Forward",
+          accelerator: isMac ? "Cmd+]" : "Alt+Right",
+          click: () => {
+            const v = bk.getFocusedOrActiveView();
+            if (v) void bk.performAction(v.bindingId, "forward");
+          },
+        },
+        {
+          label: "Reload Page",
+          accelerator: "CmdOrCtrl+R",
+          click: () => {
+            const v = bk.getFocusedOrActiveView();
+            if (v) void bk.performAction(v.bindingId, "reload");
+            else mainWindow?.webContents.reload();
+          },
+        },
+        {
+          label: "Hard Reload Page",
+          accelerator: "CmdOrCtrl+Shift+R",
+          click: () => {
+            const v = bk.getFocusedOrActiveView();
+            if (v) void bk.performAction(v.bindingId, "reload_hard");
+            else mainWindow?.webContents.reloadIgnoringCache();
+          },
+        },
+        { type: "separator" },
+        {
+          label: "Focus Address Bar",
+          accelerator: "CmdOrCtrl+L",
+          click: () => bk.triggerShortcutOnActive("focus_url"),
+        },
+      ],
+    },
+    {
+      label: "View",
+      submenu: [
+        {
+          label: "Zoom In",
+          accelerator: "CmdOrCtrl+Plus",
+          click: () => {
+            const v = bk.getFocusedOrActiveView();
+            if (v) void bk.performAction(v.bindingId, "zoom_in");
+          },
+        },
+        {
+          label: "Zoom Out",
+          accelerator: "CmdOrCtrl+-",
+          click: () => {
+            const v = bk.getFocusedOrActiveView();
+            if (v) void bk.performAction(v.bindingId, "zoom_out");
+          },
+        },
+        {
+          label: "Actual Size",
+          accelerator: "CmdOrCtrl+0",
+          click: () => {
+            const v = bk.getFocusedOrActiveView();
+            if (v) void bk.performAction(v.bindingId, "zoom_reset");
+          },
+        },
+        { type: "separator" },
+        {
+          label: "Toggle Page DevTools",
+          accelerator: isMac ? "Cmd+Alt+I" : "Ctrl+Shift+I",
+          click: () => {
+            const v = bk.getFocusedOrActiveView();
+            if (v) void bk.performAction(v.bindingId, "devtools");
+            else mainWindow?.webContents.toggleDevTools();
+          },
+        },
+        {
+          label: "Reload Disbot Shell",
+          accelerator: "CmdOrCtrl+Alt+R",
+          click: () => mainWindow?.webContents.reload(),
+        },
+        { type: "separator" },
+        { role: "togglefullscreen" },
+      ],
+    },
+    {
+      label: "Window",
+      submenu: [
+        { role: "minimize" },
+        { role: "zoom" },
+        ...(isMac
+          ? [{ type: "separator" as const }, { role: "front" as const }]
+          : [{ role: "close" as const }]),
+      ],
+    },
+  ];
+
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
 async function createMainWindow(): Promise<void> {
@@ -133,8 +304,19 @@ app.whenReady().then(async () => {
         mainWindow.webContents.send("disbot:web:state", state);
       }
     },
+    (shortcut) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send("disbot:web:shortcut", shortcut);
+      }
+    },
+    (findRes) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send("disbot:web:findResult", findRes);
+      }
+    },
   );
 
+  setupApplicationMenu(kernel);
   registerIpcHandlers(kernel);
   const kernelServer = startKernelBridgeServer(kernel, KERNEL_PORT);
 

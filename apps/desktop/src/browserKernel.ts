@@ -1,7 +1,10 @@
 import {
   BrowserWindow,
+  Menu,
   WebContentsView,
+  clipboard,
   session,
+  type MenuItemConstructorOptions,
   type MouseWheelInputEvent,
 } from "electron";
 import type { SurfaceKeyEvent, SurfacePointerEvent, SurfaceSnapshot } from "@pilot/contracts";
@@ -31,6 +34,17 @@ export interface WebViewLiveState {
   isLoading: boolean;
   canGoBack: boolean;
   canGoForward: boolean;
+}
+
+export interface WebViewShortcutEvent {
+  bindingId: string;
+  action: "focus_url" | "find" | "escape";
+}
+
+export interface WebViewFindResult {
+  bindingId: string;
+  activeMatchOrdinal: number;
+  matches: number;
 }
 
 interface ManagedView {
@@ -130,14 +144,44 @@ export class BrowserKernel {
   private views = new Map<string, ManagedView>();
   private occluded = false;
   private userAgent = "";
+  private activeBindingId: string | null = null;
 
   constructor(
     private getMainWindow: () => BrowserWindow | null,
     private onStateChanged: (state: WebViewLiveState) => void,
+    private onShortcut?: (ev: WebViewShortcutEvent) => void,
+    private onFindResult?: (res: WebViewFindResult) => void,
   ) {
     const ses = session.fromPartition(DISBOT_USER_PARTITION);
     this.userAgent = cleanChromeUserAgent(ses.getUserAgent());
     ses.setUserAgent(this.userAgent);
+  }
+
+  getActiveBindingId(): string | null {
+    if (this.activeBindingId) {
+      const m = this.views.get(this.activeBindingId);
+      if (m && m.mounted && m.visible) return m.bindingId;
+    }
+    const visible = [...this.views.values()]
+      .filter((m) => m.mounted && m.visible)
+      .sort((a, b) => b.zIndex - a.zIndex);
+    return visible[0]?.bindingId ?? null;
+  }
+
+  private isAnyWebViewFocused(): ManagedView | null {
+    for (const m of this.views.values()) {
+      if (!m.view.webContents.isDestroyed() && m.view.webContents.isFocused()) {
+        return m;
+      }
+    }
+    return null;
+  }
+
+  getFocusedOrActiveView(): ManagedView | null {
+    const focused = this.isAnyWebViewFocused();
+    if (focused) return focused;
+    const id = this.getActiveBindingId();
+    return id ? this.views.get(id) ?? null : null;
   }
 
   getChromiumVersion(): string {
@@ -210,6 +254,143 @@ export class BrowserKernel {
     wc.on("did-navigate", emitState);
     wc.on("did-navigate-in-page", emitState);
     wc.on("page-title-updated", emitState);
+    wc.on("focus", () => {
+      this.activeBindingId = bindingId;
+    });
+
+    wc.on("found-in-page", (_event, result) => {
+      this.onFindResult?.({
+        bindingId,
+        activeMatchOrdinal: result.activeMatchOrdinal,
+        matches: result.matches,
+      });
+    });
+
+    // Native browser keyboard shortcuts inside every embedded WebContentsView
+    wc.on("before-input-event", (event, input) => {
+      if (input.type !== "keyDown") return;
+      const mod = process.platform === "darwin" ? input.meta : input.control;
+      const key = input.key.toLowerCase();
+
+      // Reload / Hard Reload active webpage (without reloading Disbot shell)
+      if ((mod && key === "r") || key === "f5") {
+        event.preventDefault();
+        if (input.shift) wc.reloadIgnoringCache();
+        else wc.reload();
+        return;
+      }
+
+      // Back / Forward
+      if ((mod && key === "[") || (input.alt && key === "arrowleft")) {
+        event.preventDefault();
+        if (wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack();
+        return;
+      }
+      if ((mod && key === "]") || (input.alt && key === "arrowright")) {
+        event.preventDefault();
+        if (wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward();
+        return;
+      }
+
+      // Focus Address Bar (Cmd/Ctrl+L)
+      if (mod && key === "l") {
+        event.preventDefault();
+        this.getMainWindow()?.webContents.focus();
+        this.onShortcut?.({ bindingId, action: "focus_url" });
+        return;
+      }
+
+      // Find in Page (Cmd/Ctrl+F)
+      if (mod && key === "f") {
+        event.preventDefault();
+        this.getMainWindow()?.webContents.focus();
+        this.onShortcut?.({ bindingId, action: "find" });
+        return;
+      }
+
+      // Zoom In / Out / Reset
+      if (mod && (key === "=" || key === "+")) {
+        event.preventDefault();
+        wc.setZoomLevel(Math.min(3, wc.getZoomLevel() + 0.5));
+        return;
+      }
+      if (mod && key === "-") {
+        event.preventDefault();
+        wc.setZoomLevel(Math.max(-3, wc.getZoomLevel() - 0.5));
+        return;
+      }
+      if (mod && key === "0") {
+        event.preventDefault();
+        wc.setZoomLevel(0);
+        return;
+      }
+
+      // Toggle Chrome DevTools (Cmd+Opt+I / Ctrl+Shift+I / F12)
+      if (
+        (process.platform === "darwin" && input.meta && input.alt && key === "i") ||
+        (process.platform !== "darwin" && input.control && input.shift && key === "i") ||
+        key === "f12"
+      ) {
+        event.preventDefault();
+        if (wc.isDevToolsOpened()) wc.closeDevTools();
+        else wc.openDevTools({ mode: "detach" });
+        return;
+      }
+
+      // Escape: stop loading if loading, or notify Find bar to close
+      if (key === "escape") {
+        if (wc.isLoading()) wc.stop();
+        this.onShortcut?.({ bindingId, action: "escape" });
+      }
+    });
+
+    // Native right-click browser context menu
+    wc.on("context-menu", (_event, params) => {
+      const items: MenuItemConstructorOptions[] = [
+        {
+          label: "Back",
+          enabled: wc.navigationHistory.canGoBack(),
+          click: () => wc.navigationHistory.goBack(),
+        },
+        {
+          label: "Forward",
+          enabled: wc.navigationHistory.canGoForward(),
+          click: () => wc.navigationHistory.goForward(),
+        },
+        { label: "Reload", click: () => wc.reload() },
+        { type: "separator" },
+      ];
+      if (params.linkURL) {
+        items.push(
+          { label: "Open Link", click: () => void wc.loadURL(params.linkURL).catch(() => {}) },
+          { label: "Copy Link Address", click: () => clipboard.writeText(params.linkURL) },
+          { type: "separator" },
+        );
+      }
+      if (params.isEditable) {
+        items.push(
+          { role: "undo" },
+          { role: "redo" },
+          { type: "separator" },
+          { role: "cut" },
+          { role: "copy" },
+          { role: "paste" },
+          { role: "selectAll" },
+          { type: "separator" },
+        );
+      } else if (params.selectionText) {
+        items.push({ role: "copy" }, { type: "separator" });
+      }
+      items.push({
+        label: "Inspect Element",
+        click: () => {
+          wc.inspectElement(params.x, params.y);
+          if (!wc.isDevToolsOpened()) wc.openDevTools({ mode: "detach" });
+        },
+      });
+      const menu = Menu.buildFromTemplate(items);
+      menu.popup();
+    });
 
     // Handle OAuth popups in a real shared-session popup window, and normal _blank links inline
     wc.setWindowOpenHandler(({ url, features }) => {
@@ -316,7 +497,16 @@ export class BrowserKernel {
 
   async performAction(
     bindingId: string,
-    type: "back" | "forward" | "reload" | "devtools" | "focus",
+    type:
+      | "back"
+      | "forward"
+      | "reload"
+      | "reload_hard"
+      | "devtools"
+      | "focus"
+      | "zoom_in"
+      | "zoom_out"
+      | "zoom_reset",
   ): Promise<WebViewLiveState> {
     const managed = this.ensureView(bindingId);
     const wc = managed.view.webContents;
@@ -326,13 +516,53 @@ export class BrowserKernel {
       wc.navigationHistory.goForward();
     } else if (type === "reload") {
       wc.reload();
+    } else if (type === "reload_hard") {
+      wc.reloadIgnoringCache();
     } else if (type === "devtools") {
       if (wc.isDevToolsOpened()) wc.closeDevTools();
       else wc.openDevTools({ mode: "detach" });
     } else if (type === "focus") {
       wc.focus();
+    } else if (type === "zoom_in") {
+      wc.setZoomLevel(Math.min(3, wc.getZoomLevel() + 0.5));
+    } else if (type === "zoom_out") {
+      wc.setZoomLevel(Math.max(-3, wc.getZoomLevel() - 0.5));
+    } else if (type === "zoom_reset") {
+      wc.setZoomLevel(0);
     }
     return { ...managed.state };
+  }
+
+  findInPage(
+    bindingId: string,
+    text: string,
+    opts?: { forward?: boolean; findNext?: boolean },
+  ): void {
+    const managed = this.views.get(bindingId);
+    if (!managed || managed.view.webContents.isDestroyed()) return;
+    if (!text) {
+      managed.view.webContents.stopFindInPage("clearSelection");
+      this.onFindResult?.({ bindingId, activeMatchOrdinal: 0, matches: 0 });
+      return;
+    }
+    managed.view.webContents.findInPage(text, {
+      forward: opts?.forward ?? true,
+      findNext: opts?.findNext ?? false,
+    });
+  }
+
+  stopFindInPage(bindingId: string): void {
+    const managed = this.views.get(bindingId);
+    if (!managed || managed.view.webContents.isDestroyed()) return;
+    managed.view.webContents.stopFindInPage("clearSelection");
+    this.onFindResult?.({ bindingId, activeMatchOrdinal: 0, matches: 0 });
+  }
+
+  triggerShortcutOnActive(action: "focus_url" | "find"): void {
+    const target = this.getFocusedOrActiveView();
+    if (!target) return;
+    this.getMainWindow()?.webContents.focus();
+    this.onShortcut?.({ bindingId: target.bindingId, action });
   }
 
   async sendPointer(bindingId: string, event: SurfacePointerEvent): Promise<void> {
