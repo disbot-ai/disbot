@@ -285,10 +285,10 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
   const browserSurfaces = activeThread?.surfaces.filter((s) => s.kind === "browser") ?? [];
   const appSurfaces = activeThread?.surfaces.filter((s) => s.kind !== "browser") ?? [];
   const webVisible = browserSurfaces.some(
-    (s) => (surfaceStateByBinding[s.bindingId] ?? "popover") !== "hidden",
+    (s) => (surfaceStateByBinding[s.bindingId] ?? "hidden") !== "hidden",
   );
   const appVisible = appSurfaces.some(
-    (s) => (surfaceStateByBinding[s.bindingId] ?? "popover") !== "hidden",
+    (s) => (surfaceStateByBinding[s.bindingId] ?? "hidden") !== "hidden",
   );
   const webAiLive = browserSurfaces.some((s) => s.controlOwner === "agent");
   const appAiLive = appSurfaces.some((s) => s.controlOwner === "agent");

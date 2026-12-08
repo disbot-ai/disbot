@@ -192,7 +192,7 @@ export function AgentChatPane({
   );
 
   const popoverSurfaces = thread.surfaces.filter(
-    (s) => (surfaceStateByBinding[s.bindingId] ?? "popover") === "popover",
+    (s) => (surfaceStateByBinding[s.bindingId] ?? "hidden") === "popover",
   );
 
   const submitPrompt = async () => {

@@ -133,6 +133,30 @@ export function App() {
   }, [newModal, softwareModalThreadId, authModalProviderId]);
 
   useEffect(() => {
+    const seedSurfaceStates = (
+      loadedThreads: Thread[],
+      loadedApprovals: ApprovalRequest[],
+    ) => {
+      const handoffThreads = new Set(
+        loadedApprovals
+          .filter((a) => a.status === "pending" && a.kind === "surface_handoff")
+          .map((a) => a.threadId),
+      );
+      setSurfaceStateByBinding((prev) => {
+        let changed = false;
+        const next = { ...prev };
+        for (const t of loadedThreads) {
+          for (const s of t.surfaces) {
+            if (!(s.bindingId in next)) {
+              next[s.bindingId] = handoffThreads.has(t.id) ? "popover" : "hidden";
+              changed = true;
+            }
+          }
+        }
+        return changed ? next : prev;
+      });
+    };
+
     api
       .bootstrap()
       .then((data) => {
@@ -141,6 +165,7 @@ export function App() {
         setDefaultCwd(data.defaultCwd);
         setThreads(data.threads);
         setApprovals(data.pendingApprovals);
+        seedSurfaceStates(data.threads, data.pendingApprovals);
       })
       .catch(() => {});
 
@@ -150,6 +175,7 @@ export function App() {
         setSurfaceAdapters(msg.surfaces);
         setThreads(msg.threads);
         setApprovals(msg.pendingApprovals);
+        seedSurfaceStates(msg.threads, msg.pendingApprovals);
       } else if (msg.type === "providers.updated") {
         setProviders(msg.providers);
       } else if (msg.type === "thread.updated") {
@@ -159,13 +185,6 @@ export function App() {
             ? prev.map((t) => (t.id === msg.thread.id ? msg.thread : t))
             : [msg.thread, ...prev];
         });
-        for (const s of msg.thread.surfaces) {
-          if (s.controlOwner === "human") {
-            setSurfaceStateByBinding((prev) =>
-              prev[s.bindingId] === "hidden" ? { ...prev, [s.bindingId]: "popover" } : prev,
-            );
-          }
-        }
       } else if (msg.type === "thread.deleted") {
         setThreads((prev) => prev.filter((t) => t.id !== msg.threadId));
         setLayout((cur) => removeTabsByPredicate(cur, (tab) => tab.threadId === msg.threadId));
@@ -180,6 +199,29 @@ export function App() {
         setApprovals((prev) =>
           prev.some((a) => a.id === msg.approval.id) ? prev : [...prev, msg.approval],
         );
+        // Only pop out a hidden surface when the Agent explicitly requests human handoff
+        if (msg.approval.kind === "surface_handoff") {
+          setThreads((currentThreads) => {
+            const owner = currentThreads.find((t) => t.id === msg.approval.threadId);
+            if (owner) {
+              setSurfaceStateByBinding((prev) => {
+                const next = { ...prev };
+                let changed = false;
+                for (const s of owner.surfaces) {
+                  if (
+                    s.controlOwner === "human" &&
+                    (!next[s.bindingId] || next[s.bindingId] === "hidden")
+                  ) {
+                    next[s.bindingId] = "popover";
+                    changed = true;
+                  }
+                }
+                return changed ? next : prev;
+              });
+            }
+            return currentThreads;
+          });
+        }
       } else if (msg.type === "approval.updated") {
         setApprovals((prev) => prev.filter((a) => a.id !== msg.approval.id));
       } else if (msg.type === "diff.updated") {
@@ -377,7 +419,7 @@ export function App() {
   const handleClickWeb = async (thread: Thread, leafId: string) => {
     const webSurf = thread.surfaces.find((s) => s.kind === "browser");
     if (webSurf) {
-      const cur = surfaceStateByBinding[webSurf.bindingId] ?? "popover";
+      const cur = surfaceStateByBinding[webSurf.bindingId] ?? "hidden";
       if (cur === "hidden") {
         setSurfaceStateByBinding((prev) => ({ ...prev, [webSurf.bindingId]: "popover" }));
       } else if (cur === "popover") {
@@ -418,7 +460,7 @@ export function App() {
   };
 
   const handleFocusSurface = (threadId: string, bindingId: string) => {
-    const state = surfaceStateByBinding[bindingId] ?? "popover";
+    const state = surfaceStateByBinding[bindingId] ?? "hidden";
     if (state === "fullscreen") return;
     if (state === "expanded") {
       exitAnyFullscreen("popover");

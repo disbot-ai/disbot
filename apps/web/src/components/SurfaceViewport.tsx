@@ -86,6 +86,13 @@ function NativeChromiumSlot({
   layoutRev?: string;
 }) {
   const slotRef = useRef<HTMLDivElement>(null);
+  const initialUrlRef = useRef(initialUrl);
+  const zIndexRef = useRef(zIndex);
+  const borderRadiusRef = useRef(borderRadius);
+  const pushNowRef = useRef<(() => void) | null>(null);
+
+  zIndexRef.current = zIndex;
+  borderRadiusRef.current = borderRadius;
 
   useEffect(() => {
     const desktop = getDesktopBridge();
@@ -101,17 +108,19 @@ function NativeChromiumSlot({
       const y = Math.round(rect.top);
       const width = Math.max(0, Math.round(rect.width));
       const height = Math.max(0, Math.round(rect.height));
-      const key = `${x},${y},${width},${height},${zIndex},${borderRadius}`;
+      const curZ = zIndexRef.current;
+      const curRadius = borderRadiusRef.current;
+      const key = `${x},${y},${width},${height},${curZ},${curRadius}`;
       if (key === lastKey) return;
       lastKey = key;
       void desktop.web
         .syncBounds({
           bindingId,
-          url: initialUrl,
+          url: initialUrlRef.current,
           bounds: { x, y, width, height },
           visible: width > 12 && height > 12,
-          zIndex,
-          borderRadius,
+          zIndex: curZ,
+          borderRadius: curRadius,
         })
         .catch(() => {});
     };
@@ -121,15 +130,17 @@ function NativeChromiumSlot({
       rafId = requestAnimationFrame(pushBounds);
     };
 
+    pushNowRef.current = schedule;
     pushBounds();
     const ro = new ResizeObserver(schedule);
     ro.observe(el);
     window.addEventListener("resize", schedule);
     window.addEventListener("scroll", schedule, true);
 
-    const poll = window.setInterval(pushBounds, 80);
+    const poll = window.setInterval(pushBounds, 120);
 
     return () => {
+      pushNowRef.current = null;
       if (rafId) cancelAnimationFrame(rafId);
       window.clearInterval(poll);
       ro.disconnect();
@@ -137,7 +148,11 @@ function NativeChromiumSlot({
       window.removeEventListener("scroll", schedule, true);
       void desktop.web.hide(bindingId).catch(() => {});
     };
-  }, [bindingId, initialUrl, zIndex, borderRadius, layoutRev]);
+  }, [bindingId]);
+
+  useEffect(() => {
+    pushNowRef.current?.();
+  }, [zIndex, borderRadius, layoutRev]);
 
   return <div ref={slotRef} className="native-web-slot" />;
 }

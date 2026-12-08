@@ -209,6 +209,7 @@ const SNAPSHOT_SCRIPT = `(() => {
 export class BrowserKernel {
   private surfaces = new Map<string, ManagedSurface>();
   private authWindows = new Map<string, BrowserWindow>();
+  private lastMountedOrderKey = "";
   private occluded = false;
   private userAgent = "";
   private activeBindingId: string | null = null;
@@ -720,17 +721,26 @@ export class BrowserKernel {
       }
     }
 
-    if (this.occluded) return;
+    if (this.occluded) {
+      this.lastMountedOrderKey = "";
+      return;
+    }
 
     const visibleSurfaces = [...this.surfaces.values()]
       .filter((s) => s.visible && s.bounds.width > 12 && s.bounds.height > 12)
       .sort((a, b) => a.zIndex - b.zIndex);
 
+    const orderKey = visibleSurfaces.map((s) => `${s.bindingId}:${s.activeTabId}`).join("|");
+    const needsReorder = orderKey !== this.lastMountedOrderKey;
+    this.lastMountedOrderKey = orderKey;
+
     for (const s of visibleSurfaces) {
       const active = this.getActiveTab(s);
       if (!active || active.view.webContents.isDestroyed()) continue;
-      root.addChildView(active.view);
-      s.mountedTabId = active.tabId;
+      if (needsReorder || s.mountedTabId !== active.tabId) {
+        root.addChildView(active.view);
+        s.mountedTabId = active.tabId;
+      }
       active.view.setBounds(s.bounds);
       if (typeof active.view.setBorderRadius === "function") {
         active.view.setBorderRadius(s.borderRadius);
