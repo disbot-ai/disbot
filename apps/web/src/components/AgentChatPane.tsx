@@ -206,7 +206,7 @@ export function AgentChatPane({
             <div key={ap.id} className="approval-banner">
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <span className="agent-avatar agent-avatar-sm tone-attention" aria-hidden="true">!</span>
-                <strong style={{ fontSize: 14.5 }}>{ap.title}</strong>
+                <strong style={{ fontSize: 15 }}>{ap.title}</strong>
               </div>
               <pre>{ap.detail}</pre>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -292,7 +292,7 @@ export function AgentChatPane({
                       whiteSpace: "pre-wrap",
                       marginTop: 6,
                       color: "var(--text-2)",
-                      fontSize: 13.5,
+                      fontSize: 13,
                       lineHeight: 1.7,
                     }}
                   >
@@ -325,7 +325,7 @@ export function AgentChatPane({
                     <span
                       style={{
                         fontFamily: "var(--mono)",
-                        fontSize: 12,
+                        fontSize: 13,
                         flexShrink: 0,
                         color:
                           b.status === "ok"
@@ -347,7 +347,7 @@ export function AgentChatPane({
               <div
                 key={b.key}
                 style={{
-                  fontSize: 13.5,
+                  fontSize: 13,
                   color: b.level === "error" ? "var(--danger)" : "var(--text-3)",
                   padding: "6px 10px",
                   borderRadius: "var(--r-sm)",
@@ -361,7 +361,7 @@ export function AgentChatPane({
           })}
 
           {blocks.length > 0 && thread.status === "running" && (
-            <div style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 13.5, color: "var(--text-3)" }}>
+            <div style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 13, color: "var(--text-3)" }}>
               <AgentAvatar
                 provider={thread.provider}
                 isPersonal={thread.kind === "personal"}

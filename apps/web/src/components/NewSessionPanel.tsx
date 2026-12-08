@@ -124,17 +124,17 @@ function IntentPromptHubForm({
       />
 
       {err && (
-        <div style={{ padding: "0 18px 10px", color: "var(--danger)", fontSize: 13.5 }}>
+        <div style={{ padding: "0 26px 12px", color: "var(--danger)", fontSize: 13 }}>
           {err}
         </div>
       )}
 
       <div className="prompt-hub-toolbar">
-        {/* Row 1: Harness + Model + Effort */}
+        {/* Row 1: Unboxed Harness tabs + Model + Effort */}
         <div className="hub-control-row">
           <div className="hub-control-group">
             {providers.length === 0 ? (
-              <span style={{ fontSize: 13.5, color: "var(--text-3)" }}>正在检测 Harness...</span>
+              <span style={{ fontSize: 13, color: "var(--text-3)" }}>正在检测 Harness...</span>
             ) : (
               <div className="intent-seg" role="radiogroup" aria-label="选择 Harness">
                 {providers.map((p) => (
@@ -150,7 +150,7 @@ function IntentPromptHubForm({
                     <HarnessGlyph provider={p.id} size={14} />
                     <span>{HARNESS_SHORT[p.id]}</span>
                     {!p.installed && (
-                      <span style={{ fontSize: 11.5, color: "var(--text-4)" }}>未装</span>
+                      <span style={{ fontSize: 13, color: "var(--text-4)" }}>未装</span>
                     )}
                   </button>
                 ))}
@@ -172,6 +172,8 @@ function IntentPromptHubForm({
               ))}
               <option value="__custom__">自定义模型 ID...</option>
             </select>
+
+            <span className="hub-vsep" aria-hidden="true" />
 
             <div className="effort-stepper" role="radiogroup" aria-label="选择 Effort">
               {efforts.map((ef) => (
@@ -200,7 +202,7 @@ function IntentPromptHubForm({
           />
         )}
 
-        {/* Row 2: Personal Agent Name OR Working Directory (auto worktree) + Primary White CTA */}
+        {/* Row 2: Unboxed Directory line + Single Dominant Pearl-White CTA */}
         <div className="hub-control-row">
           {isPersonal ? (
             <label className="hub-dir-field" title="个人 Agent 名称（可选）">
@@ -209,7 +211,7 @@ function IntentPromptHubForm({
                 onChange={(e) => setPersonalTitle(e.target.value)}
                 placeholder="个人 Agent 名称（如：调研助手、邮件管家，可留空）"
               />
-              <span className="wt-tag">常驻</span>
+              <span className="wt-hint">常驻助手</span>
             </label>
           ) : (
             <label className="hub-dir-field" title="工作目录（自动创建独立 Git Worktree）">
@@ -217,7 +219,7 @@ function IntentPromptHubForm({
                 <path
                   d="M1.8 4.2C1.8 3.4 2.4 2.8 3.2 2.8H6.2L7.5 4.3H12.8C13.6 4.3 14.2 4.9 14.2 5.7V11.8C14.2 12.6 13.6 13.2 12.8 13.2H3.2C2.4 13.2 1.8 12.6 1.8 11.8V4.2Z"
                   stroke="currentColor"
-                  strokeWidth="1.3"
+                  strokeWidth="1.35"
                   strokeLinejoin="round"
                 />
               </svg>
@@ -227,7 +229,7 @@ function IntentPromptHubForm({
                 placeholder="/Users/you/project"
                 required
               />
-              <span className="wt-tag">worktree</span>
+              <span className="wt-hint">自动 Worktree</span>
             </label>
           )}
 
@@ -237,7 +239,7 @@ function IntentPromptHubForm({
                 <button
                   type="button"
                   className={`intent-seg-item ${!splitRight ? "active" : ""}`}
-                  style={{ height: 26, padding: "0 10px", fontSize: 12.5 }}
+                  style={{ height: 30, padding: "0 10px" }}
                   onClick={() => setSplitRight(false)}
                 >
                   当前栏
@@ -245,7 +247,7 @@ function IntentPromptHubForm({
                 <button
                   type="button"
                   className={`intent-seg-item ${splitRight ? "active" : ""}`}
-                  style={{ height: 26, padding: "0 10px", fontSize: 12.5 }}
+                  style={{ height: 30, padding: "0 10px" }}
                   onClick={() => setSplitRight(true)}
                 >
                   右侧分屏
@@ -258,14 +260,13 @@ function IntentPromptHubForm({
             )}
 
             {onCancel && (
-              <button type="button" className="btn btn-sm" onClick={onCancel}>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={onCancel}>
                 取消
               </button>
             )}
 
-            <button type="submit" className="btn btn-primary" disabled={busy}>
+            <button type="submit" className="btn btn-primary hub-cta-btn" disabled={busy}>
               <span>{busy ? "创建中..." : isPersonal ? "创建个人 Agent" : "开始会话"}</span>
-              <span style={{ opacity: 0.72, fontFamily: "var(--mono)", fontSize: 12 }}>⌘↵</span>
             </button>
           </div>
         </div>
@@ -273,7 +274,7 @@ function IntentPromptHubForm({
     </form>
   );
 
-  return framed ? <div className="intent-hatch-frame">{inner}</div> : inner;
+  return inner;
 }
 
 interface NewSessionPanelProps {
@@ -293,14 +294,11 @@ export function NewSessionPanel({
     <div className="prompt-hub-stage">
       <div className="prompt-hub-inner">
         <div className="prompt-hub-head">
-          <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-            <DisbotLogoMark size={38} />
-            <div>
-              <h1 className="hub-title">新建工作区会话</h1>
-              <p className="hub-sub">自动创建隔离 Git Worktree · 多 Harness 统一调度</p>
-            </div>
+          <div className="prompt-hub-title-row">
+            <DisbotLogoMark size={44} />
+            <h1 className="hub-title">新建工作区</h1>
           </div>
-          <span className="kbd-hint">⌘↵ 启动</span>
+          <p className="hub-sub">多 Harness 并行调度，自动隔离 Git Worktree，复用本机登录态</p>
         </div>
 
         <IntentPromptHubForm

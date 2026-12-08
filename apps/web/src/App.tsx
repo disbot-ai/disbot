@@ -530,8 +530,8 @@ export function App() {
           />
         ) : !layout ? (
           <>
-            <header className="workspace-topbar">
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <div className="stage-corner-controls">
+              <div>
                 {sidebarCollapsed && (
                   <button
                     type="button"
@@ -539,45 +539,44 @@ export function App() {
                     onClick={() => setSidebarCollapsed(false)}
                     title="展开左侧边栏"
                   >
-                    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                       <rect x="1.75" y="2.5" width="12.5" height="11" rx="2" stroke="currentColor" strokeWidth="1.35" />
                       <path d="M5.75 2.75V13.25" stroke="currentColor" strokeWidth="1.35" />
                     </svg>
                   </button>
                 )}
-                <span style={{ fontSize: 14, fontWeight: 500, color: "var(--text-2)" }}>
-                  工作区
-                </span>
               </div>
 
-              {!rightDrawerOpen && (
-                <button
-                  type="button"
-                  className="icon-btn"
-                  style={{ position: "relative" }}
-                  onClick={() => setRightDrawerOpen(true)}
-                  title="展开右侧 Inbox / Diff 面板"
-                >
-                  <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                    <rect x="1.75" y="2.5" width="12.5" height="11" rx="2" stroke="currentColor" strokeWidth="1.35" />
-                    <path d="M10.25 2.75V13.25" stroke="currentColor" strokeWidth="1.35" />
-                  </svg>
-                  {inboxCount > 0 && (
-                    <span
-                      style={{
-                        position: "absolute",
-                        top: 3,
-                        right: 3,
-                        width: 6,
-                        height: 6,
-                        borderRadius: 2,
-                        background: "var(--attention)",
-                      }}
-                    />
-                  )}
-                </button>
-              )}
-            </header>
+              <div>
+                {!rightDrawerOpen && (
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    style={{ position: "relative" }}
+                    onClick={() => setRightDrawerOpen(true)}
+                    title="展开右侧 Inbox / Diff 面板"
+                  >
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                      <rect x="1.75" y="2.5" width="12.5" height="11" rx="2" stroke="currentColor" strokeWidth="1.35" />
+                      <path d="M10.25 2.75V13.25" stroke="currentColor" strokeWidth="1.35" />
+                    </svg>
+                    {inboxCount > 0 && (
+                      <span
+                        style={{
+                          position: "absolute",
+                          top: 4,
+                          right: 4,
+                          width: 6,
+                          height: 6,
+                          borderRadius: "50%",
+                          background: "var(--primary)",
+                        }}
+                      />
+                    )}
+                  </button>
+                )}
+              </div>
+            </div>
 
             <NewSessionPanel
               providers={providers}

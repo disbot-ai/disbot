@@ -156,16 +156,16 @@ export function SplitPaneWorkspace(props: SplitPaneWorkspaceProps) {
 
   const firstStyle = firstCollapsed
     ? isHorizontal
-      ? { flex: "0 0 50px" }
-      : { flex: "0 0 46px" }
+      ? { flex: "0 0 52px" }
+      : { flex: "0 0 52px" }
     : secondCollapsed
       ? { flex: "1 1 0%" }
       : { flex: `${node.ratio} 1 0%` };
 
   const secondStyle = secondCollapsed
     ? isHorizontal
-      ? { flex: "0 0 50px" }
-      : { flex: "0 0 46px" }
+      ? { flex: "0 0 52px" }
+      : { flex: "0 0 52px" }
     : firstCollapsed
       ? { flex: "1 1 0%" }
       : { flex: `${1 - node.ratio} 1 0%` };
@@ -225,7 +225,7 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
     return (
       <div
         className="chat-rail"
-        style={{ width: "100%", minWidth: 50 }}
+        style={{ width: "100%", minWidth: 52 }}
         onClick={() => props.onToggleLeafCollapse(leaf.id)}
         title={`点击展开：${label}`}
       >

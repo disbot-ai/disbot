@@ -308,17 +308,39 @@ export class PilotOrchestrator {
   }
 
   onSurfaceHandoffRequested(binding: SurfaceBinding, reason: string): void {
+    // Never stack duplicate surface handoff alerts for the same thread
+    const existing = this.db
+      .listPendingApprovals(binding.threadId)
+      .find((a) => a.kind === "surface_handoff");
+    if (existing) return;
     const approval = this.db.createApproval({
       id: `surf_handoff_${crypto.randomUUID().slice(0, 8)}`,
       threadId: binding.threadId,
       turnId: "surface",
       kind: "surface_handoff",
-      title: `Surface needs you (${binding.title})`,
+      title: `需要你接管 (${binding.title})`,
       detail: reason,
     });
     this.broadcast({ type: "approval.created", approval });
     const updated = this.db.updateThread(binding.threadId, { status: "waiting_human_surface" });
     if (updated) this.broadcast({ type: "thread.updated", thread: updated });
+  }
+
+  clearSurfaceHandoffs(threadId: string): void {
+    const pending = this.db
+      .listPendingApprovals(threadId)
+      .filter((a) => a.kind === "surface_handoff");
+    for (const ap of pending) {
+      const updatedApproval = this.db.updateApprovalStatus(ap.id, "approved");
+      if (updatedApproval) {
+        this.broadcast({ type: "approval.updated", approval: updatedApproval });
+      }
+    }
+    const thread = this.db.getThread(threadId);
+    if (thread && thread.status === "waiting_human_surface") {
+      const next = this.db.updateThread(threadId, { status: "idle" });
+      if (next) this.broadcast({ type: "thread.updated", thread: next });
+    }
   }
 
   async getDiff(threadId: string): Promise<WorkspaceDiff> {

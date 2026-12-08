@@ -80,7 +80,7 @@ export function DiffReviewPane({
             <div style={{ color: "var(--text)", fontWeight: 600, fontSize: 15, marginBottom: 5 }}>
               工作区干净
             </div>
-            <div style={{ fontSize: 13.5 }}>当前没有未提交的代码改动。</div>
+            <div style={{ fontSize: 13 }}>当前没有未提交的代码改动。</div>
           </div>
         ) : (
           diff.files.map((file) => (
@@ -88,7 +88,7 @@ export function DiffReviewPane({
               <div className="diff-file-head">
                 <span style={{ color: "var(--text)", fontWeight: 500 }}>{file.path}</span>
                 <span style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                  <span style={{ color: "var(--text-3)", fontSize: 12.5 }}>{file.status}</span>
+                  <span style={{ color: "var(--text-3)", fontSize: 13 }}>{file.status}</span>
                   <span className="diff-stat-add tabular">+{file.additions}</span>
                   <span className="diff-stat-del tabular">-{file.deletions}</span>
                 </span>
@@ -173,7 +173,7 @@ export function DiffReviewPane({
       {comments.length > 0 && (
         <div className="diff-footer">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <strong style={{ fontSize: 13.5 }}>已暂存批注 ({comments.length})</strong>
+            <strong style={{ fontSize: 15 }}>已暂存批注 ({comments.length})</strong>
             <button
               type="button"
               className="btn btn-primary btn-sm"

@@ -107,17 +107,17 @@ export function RightDrawer({
             {inboxTotal === 0 ? (
               <div
                 style={{
-                  padding: "40px 14px",
+                  padding: "44px 16px",
                   textAlign: "center",
-                  borderRadius: "var(--r-md)",
-                  border: "1px dashed var(--border)",
-                  background: "var(--surface-hatch)",
+                  borderRadius: "var(--r-lg)",
+                  border: "1px solid var(--border-subtle)",
+                  background: "var(--grad-card)",
                 }}
               >
                 <div style={{ fontSize: 15, fontWeight: 600, color: "var(--text)" }}>
                   全部已处理
                 </div>
-                <div style={{ fontSize: 13.5, color: "var(--text-3)", marginTop: 5 }}>
+                <div style={{ fontSize: 13, color: "var(--text-3)", marginTop: 6 }}>
                   没有等待审批、接管或审阅的会话。
                 </div>
               </div>
@@ -127,9 +127,8 @@ export function RightDrawer({
                   <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                     <span
                       style={{
-                        fontSize: 12.5,
+                        fontSize: 13,
                         fontWeight: 600,
-                        letterSpacing: "0.02em",
                         color: "var(--text-3)",
                       }}
                     >
@@ -141,9 +140,9 @@ export function RightDrawer({
                         <div
                           key={ap.id}
                           style={{
-                            padding: 13,
+                            padding: 14,
                             borderRadius: "var(--r-md)",
-                            background: "var(--sidebar)",
+                            background: "var(--grad-card)",
                             border: "1px solid var(--border)",
                             display: "flex",
                             flexDirection: "column",
@@ -153,7 +152,7 @@ export function RightDrawer({
                           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
                             <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
                               <span className="agent-avatar agent-avatar-sm tone-attention" aria-hidden="true">!</span>
-                              <strong style={{ fontSize: 14, color: "var(--text)" }}>{ap.title}</strong>
+                              <strong style={{ fontSize: 15, color: "var(--text)" }}>{ap.title}</strong>
                             </div>
                             <button
                               type="button"
@@ -176,7 +175,7 @@ export function RightDrawer({
                               border: "1px solid var(--border-subtle)",
                               background: "var(--bg)",
                               fontFamily: "var(--mono)",
-                              fontSize: 12.5,
+                              fontSize: 13,
                               color: "var(--text-body)",
                               maxHeight: 120,
                               overflow: "auto",
@@ -231,9 +230,8 @@ export function RightDrawer({
                   <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                     <span
                       style={{
-                        fontSize: 12.5,
+                        fontSize: 13,
                         fontWeight: 600,
-                        letterSpacing: "0.02em",
                         color: "var(--text-3)",
                       }}
                     >
@@ -244,9 +242,9 @@ export function RightDrawer({
                         key={t.id}
                         className="orca-child-row"
                         style={{
-                          padding: "9px 11px",
+                          padding: "10px 12px",
                           border: "1px solid var(--border)",
-                          background: "var(--sidebar)",
+                          background: "var(--grad-card)",
                         }}
                         onClick={() => onOpenThread(t.id)}
                       >
@@ -254,7 +252,7 @@ export function RightDrawer({
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <div
                             style={{
-                              fontSize: 14,
+                              fontSize: 15,
                               fontWeight: 500,
                               color: "var(--text)",
                               overflow: "hidden",
@@ -264,12 +262,12 @@ export function RightDrawer({
                           >
                             {t.title}
                           </div>
-                          <div style={{ fontSize: 12.5, color: "var(--text-3)", display: "flex", gap: 6 }}>
+                          <div style={{ fontSize: 13, color: "var(--text-3)", display: "flex", gap: 6 }}>
                             <span>{t.provider}</span>
                             {t.branch && <span className="orca-wt-branch">· {t.branch}</span>}
                           </div>
                         </div>
-                        <span style={{ fontSize: 13, fontWeight: 500, color: "var(--primary)" }}>
+                        <span style={{ fontSize: 13, fontWeight: 500, color: "var(--text)" }}>
                           审阅
                         </span>
                       </div>
@@ -289,7 +287,7 @@ export function RightDrawer({
             onMergeWorktree={(msg) => onMergeWorktree(focusedThread.id, msg)}
           />
         ) : (
-          <div style={{ padding: "48px 16px", textAlign: "center", color: "var(--text-3)", fontSize: 14 }}>
+          <div style={{ padding: "48px 16px", textAlign: "center", color: "var(--text-3)", fontSize: 15 }}>
             打开任意会话后，这里会显示当前 Worktree 的代码改动。
           </div>
         )}

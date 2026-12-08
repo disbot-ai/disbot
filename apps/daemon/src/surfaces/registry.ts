@@ -182,7 +182,6 @@ export class SurfaceRegistry {
       this.bindings.set(bindingId, next);
       this.db.upsertSurfaceBinding(next);
       this.listeners.onBindingUpdated(next);
-      this.listeners.onHandoffRequested(next, action.reason);
     } else if (action.type === "resume_agent") {
       const next: SurfaceBinding = {
         ...cur,

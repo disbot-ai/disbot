@@ -226,7 +226,7 @@ export function SurfaceLiveBody({
                 />
               </div>
             ) : (
-              <div style={{ textAlign: "center", color: "#a1a1aa", padding: 20, fontSize: 13.5 }}>
+              <div style={{ textAlign: "center", color: "#a1a1aa", padding: 20, fontSize: 15 }}>
                 <div style={{ color: "#f4f4f6", fontWeight: 500, marginBottom: 6 }}>
                   {binding.title}
                 </div>
@@ -481,17 +481,17 @@ export function IntentSurfacePopover({
           </span>
           <SurfaceAvatar kind={binding.kind} tone={needsHuman ? "neutral" : "active"} size="sm" />
           <span>{label}</span>
-          <span style={{ fontSize: 12, fontWeight: 500, color: "var(--text-3)" }}>
+          <span style={{ fontSize: 13, fontWeight: 500, color: "var(--text-3)" }}>
             · {needsHuman ? "用户控制" : "Agent 控制"}
           </span>
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 5, flexShrink: 0 }}>
           {(binding.kind === "browser" || binding.kind === "desktop") && (
             <button
               type="button"
               className="icon-btn"
-              style={{ width: 24, height: 24, fontSize: 13 }}
+              style={{ width: 26, height: 26, fontSize: 13 }}
               onClick={() => onAction(binding.bindingId, { type: "focus_native" })}
               title="切到本机原生窗口"
             >
@@ -502,7 +502,7 @@ export function IntentSurfacePopover({
           <button
             type="button"
             className="btn btn-sm"
-            style={{ height: 24, padding: "0 8px", fontSize: 12 }}
+            style={{ height: 26, padding: "0 9px", fontSize: 13 }}
             onClick={onExpand}
             title="并排分屏展开"
           >
@@ -512,7 +512,7 @@ export function IntentSurfacePopover({
           <button
             type="button"
             className="btn btn-primary btn-sm"
-            style={{ height: 24, padding: "0 8px", fontSize: 12 }}
+            style={{ height: 26, padding: "0 10px", fontSize: 13 }}
             onClick={onFullscreen}
             title="全屏展开为独立应用，直接在里面工作"
           >
@@ -522,7 +522,7 @@ export function IntentSurfacePopover({
           <button
             type="button"
             className="icon-btn"
-            style={{ width: 24, height: 24, fontSize: 16 }}
+            style={{ width: 26, height: 26, fontSize: 16 }}
             onClick={onHide}
             title="缩起隐藏（再次点击顶栏 Web / CUA 可重新呼出）"
           >
@@ -778,7 +778,7 @@ export function SoftwareAttachModal({
         <div className="modal-body">
           {existingBindings.length > 0 && (
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              <span className="orca-sec-title" style={{ fontSize: 12.5 }}>当前会话已连接</span>
+              <span className="orca-sec-title">当前会话已连接</span>
               <div
                 style={{
                   borderRadius: "var(--r-md)",
@@ -804,10 +804,10 @@ export function SoftwareAttachModal({
                       <div style={{ display: "flex", alignItems: "center", gap: 9, minWidth: 0 }}>
                         <SurfaceAvatar kind={b.kind} tone="active" size="sm" />
                         <div style={{ minWidth: 0 }}>
-                          <div style={{ fontSize: 13.5, fontWeight: 500, color: "var(--text)" }}>
+                          <div style={{ fontSize: 15, fontWeight: 500, color: "var(--text)" }}>
                             {b.title}
                           </div>
-                          <div style={{ fontSize: 12, color: "var(--text-3)", fontFamily: "var(--mono)" }}>
+                          <div style={{ fontSize: 13, color: "var(--text-3)", fontFamily: "var(--mono)" }}>
                             {b.hostLabel}
                           </div>
                         </div>
@@ -865,7 +865,7 @@ export function SoftwareAttachModal({
           )}
 
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            <span className="orca-sec-title" style={{ fontSize: 12.5 }}>类型</span>
+            <span className="orca-sec-title">类型</span>
             <div className="intent-seg" style={{ width: "100%" }}>
               {softwareAdapters.map((a) => (
                 <button
@@ -882,7 +882,7 @@ export function SoftwareAttachModal({
           </div>
 
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            <span className="orca-sec-title" style={{ fontSize: 12.5 }}>目标</span>
+            <span className="orca-sec-title">目标</span>
             <select
               className="intent-select"
               style={{ width: "100%", maxWidth: "none", height: 36 }}

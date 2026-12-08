@@ -119,7 +119,7 @@ export function Sidebar({
     <aside className="sidebar">
       <div className="sidebar-brand">
         <div className="brand-group" onClick={() => onOpenNew()}>
-          <DisbotLogoMark size={24} />
+          <DisbotLogoMark size={26} />
           <span className="brand-wordmark">Disbot</span>
         </div>
 
@@ -212,7 +212,7 @@ export function Sidebar({
             onClick={() => setPersonalSecOpen((v) => !v)}
           >
             <span className="orca-sec-title">
-              <span style={{ fontSize: 11, color: "var(--text-4)" }}>
+              <span style={{ fontSize: 13, color: "var(--text-4)" }}>
                 {personalSecOpen ? "▾" : "▸"}
               </span>
               <span>个人 Agent</span>
@@ -317,7 +317,7 @@ export function Sidebar({
             onClick={() => setProjectsSecOpen((v) => !v)}
           >
             <span className="orca-sec-title">
-              <span style={{ fontSize: 11, color: "var(--text-4)" }}>
+              <span style={{ fontSize: 13, color: "var(--text-4)" }}>
                 {projectsSecOpen ? "▾" : "▸"}
               </span>
               <span>项目目录</span>
@@ -465,7 +465,7 @@ export function Sidebar({
                                   key={s.bindingId}
                                   type="button"
                                   className="orca-child-row"
-                                  style={{ minHeight: 28, padding: "2px 6px", fontSize: 12.5 }}
+                                  style={{ minHeight: 30, padding: "2px 6px", fontSize: 13 }}
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     onFocusSurface(t.id, s.bindingId);
@@ -500,8 +500,7 @@ export function Sidebar({
       <div className="sidebar-bottom">
         <button
           type="button"
-          className="btn"
-          style={{ width: "100%" }}
+          className="sidebar-new-btn"
           onClick={() => onOpenNew()}
         >
           <span>+ 新会话</span>

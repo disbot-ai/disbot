@@ -83,6 +83,9 @@ export async function startPilotDaemon(opts: DaemonOptions = {}) {
 
   const surfaces = new SurfaceRegistry(db, {
     onBindingUpdated: (binding) => {
+      if (binding.controlOwner === "agent" && orchestrator) {
+        orchestrator.clearSurfaceHandoffs(binding.threadId);
+      }
       broadcast({ type: "surface.binding_updated", binding });
       const thread = db.getThread(binding.threadId);
       if (thread) broadcast({ type: "thread.updated", thread });
