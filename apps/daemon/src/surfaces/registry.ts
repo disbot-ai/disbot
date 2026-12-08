@@ -166,7 +166,34 @@ export class SurfaceRegistry {
 
   async performAction(bindingId: string, action: SurfaceDeviceAction): Promise<void> {
     const session = this.sessions.get(bindingId);
-    if (session) await session.performAction(action);
+    if (session) {
+      await session.performAction(action);
+      return;
+    }
+    const cur = this.bindings.get(bindingId);
+    if (!cur) return;
+    if (action.type === "handoff_to_human") {
+      const next: SurfaceBinding = {
+        ...cur,
+        controlOwner: "human",
+        handoffReason: action.reason,
+        updatedAt: Date.now(),
+      };
+      this.bindings.set(bindingId, next);
+      this.db.upsertSurfaceBinding(next);
+      this.listeners.onBindingUpdated(next);
+      this.listeners.onHandoffRequested(next, action.reason);
+    } else if (action.type === "resume_agent") {
+      const next: SurfaceBinding = {
+        ...cur,
+        controlOwner: "agent",
+        handoffReason: undefined,
+        updatedAt: Date.now(),
+      };
+      this.bindings.set(bindingId, next);
+      this.db.upsertSurfaceBinding(next);
+      this.listeners.onBindingUpdated(next);
+    }
   }
 
   async snapshot(bindingId: string): Promise<SurfaceSnapshot> {

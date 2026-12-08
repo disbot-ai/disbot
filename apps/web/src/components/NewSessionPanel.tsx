@@ -17,6 +17,7 @@ const HARNESS_SHORT: Record<ProviderId, string> = {
 interface NewSessionFormProps {
   providers: ProviderStatus[];
   defaultCwd: string;
+  kind?: "project" | "personal";
   presetRepo?: string;
   showSplitOption?: boolean;
   defaultSplitDirection?: "horizontal" | "vertical";
@@ -27,13 +28,13 @@ interface NewSessionFormProps {
 
 /**
  * Intent Prompt-First Hub:
- * Instead of a generic 4-row SaaS admin form, write your intent directly at the top
- * and configure the 4 exact parameters (Harness · Model · Effort · Directory) in one crisp
- * architectural control rail directly below.
+ * Write your intent directly at the top and configure Harness · Model · Effort · Directory
+ * (or Personal Agent Name when creating a Personal Agent) in one crisp monochrome control rail.
  */
 function IntentPromptHubForm({
   providers,
   defaultCwd,
+  kind = "project",
   presetRepo,
   showSplitOption = false,
   defaultSplitDirection,
@@ -41,11 +42,13 @@ function IntentPromptHubForm({
   onCreate,
   onCancel,
 }: NewSessionFormProps) {
+  const isPersonal = kind === "personal";
   const [provider, setProvider] = useState<ProviderId>("claude");
   const [model, setModel] = useState("default");
   const [customModel, setCustomModel] = useState("");
   const [effort, setEffort] = useState<EffortLevel>("high");
   const [repoRoot, setRepoRoot] = useState(presetRepo || defaultCwd);
+  const [personalTitle, setPersonalTitle] = useState("");
   const [prompt, setPrompt] = useState("");
   const [splitRight, setSplitRight] = useState(defaultSplitDirection === "horizontal");
   const [busy, setBusy] = useState(false);
@@ -85,17 +88,19 @@ function IntentPromptHubForm({
       const chosenModel = model === "__custom__" ? customModel.trim() || undefined : model;
       await onCreate(
         {
-          kind: "project",
+          kind,
+          title: isPersonal ? personalTitle.trim() || undefined : undefined,
           provider,
           model: chosenModel,
           effort,
-          repoRoot: repoRoot.trim() || defaultCwd,
-          createWorktree: true,
+          repoRoot: isPersonal ? "" : repoRoot.trim() || defaultCwd,
+          createWorktree: !isPersonal,
           initialPrompt: prompt.trim() || undefined,
         },
         { splitRight },
       );
       setPrompt("");
+      setPersonalTitle("");
     } catch (error) {
       setErr(error instanceof Error ? error.message : String(error));
     } finally {
@@ -195,25 +200,36 @@ function IntentPromptHubForm({
           />
         )}
 
-        {/* Row 2: Working Directory (auto worktree) + Open target + Primary Emerald CTA */}
+        {/* Row 2: Personal Agent Name OR Working Directory (auto worktree) + Primary White CTA */}
         <div className="hub-control-row">
-          <label className="hub-dir-field" title="工作目录（自动创建独立 Git Worktree）">
-            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" style={{ color: "var(--text-3)", flexShrink: 0 }}>
-              <path
-                d="M1.8 4.2C1.8 3.4 2.4 2.8 3.2 2.8H6.2L7.5 4.3H12.8C13.6 4.3 14.2 4.9 14.2 5.7V11.8C14.2 12.6 13.6 13.2 12.8 13.2H3.2C2.4 13.2 1.8 12.6 1.8 11.8V4.2Z"
-                stroke="currentColor"
-                strokeWidth="1.3"
-                strokeLinejoin="round"
+          {isPersonal ? (
+            <label className="hub-dir-field" title="个人 Agent 名称（可选）">
+              <input
+                value={personalTitle}
+                onChange={(e) => setPersonalTitle(e.target.value)}
+                placeholder="个人 Agent 名称（如：调研助手、邮件管家，可留空）"
               />
-            </svg>
-            <input
-              value={repoRoot}
-              onChange={(e) => setRepoRoot(e.target.value)}
-              placeholder="/Users/you/project"
-              required
-            />
-            <span className="wt-tag">worktree</span>
-          </label>
+              <span className="wt-tag">常驻</span>
+            </label>
+          ) : (
+            <label className="hub-dir-field" title="工作目录（自动创建独立 Git Worktree）">
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" style={{ color: "var(--text-3)", flexShrink: 0 }}>
+                <path
+                  d="M1.8 4.2C1.8 3.4 2.4 2.8 3.2 2.8H6.2L7.5 4.3H12.8C13.6 4.3 14.2 4.9 14.2 5.7V11.8C14.2 12.6 13.6 13.2 12.8 13.2H3.2C2.4 13.2 1.8 12.6 1.8 11.8V4.2Z"
+                  stroke="currentColor"
+                  strokeWidth="1.3"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              <input
+                value={repoRoot}
+                onChange={(e) => setRepoRoot(e.target.value)}
+                placeholder="/Users/you/project"
+                required
+              />
+              <span className="wt-tag">worktree</span>
+            </label>
+          )}
 
           <div className="hub-control-group">
             {showSplitOption && defaultSplitDirection !== "vertical" && (
@@ -248,7 +264,7 @@ function IntentPromptHubForm({
             )}
 
             <button type="submit" className="btn btn-primary" disabled={busy}>
-              <span>{busy ? "创建中..." : "开始会话"}</span>
+              <span>{busy ? "创建中..." : isPersonal ? "创建个人 Agent" : "开始会话"}</span>
               <span style={{ opacity: 0.72, fontFamily: "var(--mono)", fontSize: 12 }}>⌘↵</span>
             </button>
           </div>
@@ -300,6 +316,7 @@ export function NewSessionPanel({
 }
 
 interface NewSessionModalProps extends NewSessionPanelProps {
+  kind?: "project" | "personal";
   defaultSplitDirection?: "horizontal" | "vertical";
   onClose: () => void;
 }
@@ -307,6 +324,7 @@ interface NewSessionModalProps extends NewSessionPanelProps {
 export function NewSessionModal({
   providers,
   defaultCwd,
+  kind = "project",
   presetRepo,
   defaultSplitDirection,
   onCreate,
@@ -320,7 +338,9 @@ export function NewSessionModal({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-head">
-          <span className="modal-title">新建工作区会话</span>
+          <span className="modal-title">
+            {kind === "personal" ? "新建个人 Agent" : "新建工作区会话"}
+          </span>
           <button type="button" className="icon-btn" onClick={onClose}>
             ✕
           </button>
@@ -328,6 +348,7 @@ export function NewSessionModal({
         <IntentPromptHubForm
           providers={providers}
           defaultCwd={defaultCwd}
+          kind={kind}
           presetRepo={presetRepo}
           defaultSplitDirection={defaultSplitDirection}
           showSplitOption

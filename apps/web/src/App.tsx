@@ -20,7 +20,11 @@ import { NewSessionModal, NewSessionPanel } from "./components/NewSessionPanel.j
 import { RightDrawer, type RightDrawerTab } from "./components/RightDrawer.js";
 import { Sidebar } from "./components/Sidebar.js";
 import { SplitPaneWorkspace } from "./components/SplitPaneWorkspace.js";
-import { SoftwareAttachModal, type SurfaceViewState } from "./components/SurfaceViewport.js";
+import {
+  FullscreenSurfaceStage,
+  SoftwareAttachModal,
+  type SurfaceViewState,
+} from "./components/SurfaceViewport.js";
 import {
   chatTabId,
   closeTabInLayout,
@@ -81,6 +85,7 @@ export function App() {
   const [focusedLeafId, setFocusedLeafId] = useState<string | null>(null);
 
   const [newModal, setNewModal] = useState<{
+    kind?: "project" | "personal";
     presetRepo?: string;
     targetLeafId?: string | null;
     splitDirection?: "horizontal" | "vertical";
@@ -221,10 +226,25 @@ export function App() {
     socketRef.current?.send({ type: "surface.action", bindingId, action });
   }, []);
 
+  const exitAnyFullscreen = useCallback((nextState: "popover" | "expanded" = "popover") => {
+    setSurfaceStateByBinding((prev) => {
+      let changed = false;
+      const copy = { ...prev };
+      for (const [bid, st] of Object.entries(copy)) {
+        if (st === "fullscreen") {
+          copy[bid] = nextState;
+          changed = true;
+        }
+      }
+      return changed ? copy : prev;
+    });
+  }, []);
+
   const openThreadTab = (
     threadId: string,
     opts?: { targetLeafId?: string | null; split?: "horizontal" | "vertical" },
   ) => {
+    exitAnyFullscreen("popover");
     const tab: TabItem = { id: chatTabId(threadId), kind: "chat", threadId };
     setLayout((prev) => {
       const res = openTabInLayout(prev, tab, {
@@ -236,19 +256,8 @@ export function App() {
     });
   };
 
-  const handleOpenPersonal = async () => {
-    const existing = threads.find((t) => t.kind === "personal");
-    if (existing) {
-      openThreadTab(existing.id);
-      return;
-    }
-    try {
-      const { thread } = await api.openPersonalAgent();
-      setThreads((prev) => (prev.some((t) => t.id === thread.id) ? prev : [thread, ...prev]));
-      openThreadTab(thread.id);
-    } catch {
-      // ignore transient error
-    }
+  const handleCreatePersonal = () => {
+    setNewModal({ kind: "personal", targetLeafId: focusedLeafId });
   };
 
   const handleOpenNew = (
@@ -256,8 +265,14 @@ export function App() {
     targetLeafId?: string | null,
     splitDirection?: "horizontal" | "vertical",
   ) => {
+    exitAnyFullscreen("popover");
     if (layout) {
-      setNewModal({ presetRepo, targetLeafId: targetLeafId ?? focusedLeafId, splitDirection });
+      setNewModal({
+        kind: "project",
+        presetRepo,
+        targetLeafId: targetLeafId ?? focusedLeafId,
+        splitDirection,
+      });
     } else {
       setNewModal(null);
     }
@@ -286,6 +301,29 @@ export function App() {
         targetLeafId: sourceLeafId ?? chatLoc?.leafId ?? focusedLeafId,
         splitDirection: "horizontal",
       });
+      setFocusedLeafId(res.leafId);
+      return res.root;
+    });
+  };
+
+  const fullscreenSurfaceToStage = (threadId: string, bindingId: string) => {
+    setSurfaceStateByBinding((prev) => {
+      const copy: Record<string, SurfaceViewState> = {};
+      for (const [k, v] of Object.entries(prev)) {
+        copy[k] = v === "fullscreen" && k !== bindingId ? "popover" : v;
+      }
+      copy[bindingId] = "fullscreen";
+      return copy;
+    });
+    // Ensure the owning thread chat tab exists underneath so exiting fullscreen returns cleanly
+    setLayout((prev) => {
+      const cleaned = closeTabInLayout(prev, surfaceTabId(bindingId));
+      if (findTabLocation(cleaned, chatTabId(threadId))) return cleaned;
+      const res = openTabInLayout(
+        cleaned,
+        { id: chatTabId(threadId), kind: "chat", threadId },
+        { targetLeafId: focusedLeafId },
+      );
       setFocusedLeafId(res.leafId);
       return res.root;
     });
@@ -355,7 +393,9 @@ export function App() {
 
   const handleFocusSurface = (threadId: string, bindingId: string) => {
     const state = surfaceStateByBinding[bindingId] ?? "popover";
+    if (state === "fullscreen") return;
     if (state === "expanded") {
+      exitAnyFullscreen("popover");
       const loc = findTabLocation(layout, surfaceTabId(bindingId));
       if (loc) {
         setFocusedLeafId(loc.leafId);
@@ -378,10 +418,6 @@ export function App() {
   };
 
   const threadsById = useMemo(() => new Map(threads.map((t) => [t.id, t])), [threads]);
-  const personalThread = useMemo(
-    () => threads.find((t) => t.kind === "personal") ?? null,
-    [threads],
-  );
   const pendingApprovals = useMemo(
     () => approvals.filter((a) => a.status === "pending"),
     [approvals],
@@ -390,14 +426,38 @@ export function App() {
     () => threads.filter((t) => t.attentionBucket === "ready_for_review"),
     [threads],
   );
-  const personalAttentionCount = useMemo(
-    () =>
-      personalThread
-        ? pendingApprovals.filter((a) => a.threadId === personalThread.id).length
-        : 0,
-    [personalThread, pendingApprovals],
-  );
+  const attentionCountByThread = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const a of pendingApprovals) {
+      map[a.threadId] = (map[a.threadId] ?? 0) + 1;
+    }
+    return map;
+  }, [pendingApprovals]);
   const inboxCount = pendingApprovals.length + reviewThreads.length;
+
+  const activeFullscreen = useMemo(() => {
+    for (const t of threads) {
+      for (const s of t.surfaces) {
+        if (surfaceStateByBinding[s.bindingId] === "fullscreen") {
+          return { thread: t, binding: s };
+        }
+      }
+    }
+    return null;
+  }, [threads, surfaceStateByBinding]);
+
+  useEffect(() => {
+    if (!activeFullscreen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA") return;
+        exitAnyFullscreen("popover");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [activeFullscreen, exitAnyFullscreen]);
 
   const focusedThread = useMemo(() => {
     const leaf =
@@ -419,17 +479,16 @@ export function App() {
       {!sidebarCollapsed && (
         <Sidebar
           threads={threads}
-          personalThread={personalThread}
           diffByThread={diffByThread}
           inboxCount={inboxCount}
-          personalAttentionCount={personalAttentionCount}
+          attentionCountByThread={attentionCountByThread}
           inboxDrawerOpen={rightDrawerOpen && rightDrawerTab === "inbox"}
-          activeThreadId={focusedThread?.id ?? null}
+          activeThreadId={activeFullscreen?.thread.id ?? focusedThread?.id ?? null}
           hasOpenPanes={Boolean(layout)}
           theme={theme}
           onToggleTheme={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
           onToggleCollapse={() => setSidebarCollapsed(true)}
-          onOpenPersonal={handleOpenPersonal}
+          onCreatePersonal={handleCreatePersonal}
           onFocusSurface={handleFocusSurface}
           onToggleInbox={() => {
             if (rightDrawerOpen && rightDrawerTab === "inbox") {
@@ -445,7 +504,31 @@ export function App() {
       )}
 
       <main className="workspace-main">
-        {!layout ? (
+        {activeFullscreen ? (
+          <FullscreenSurfaceStage
+            binding={activeFullscreen.binding}
+            frame={framesByBinding[activeFullscreen.binding.bindingId] ?? null}
+            terminalText={terminalByBinding[activeFullscreen.binding.bindingId] ?? ""}
+            isAgentRunning={activeFullscreen.thread.status === "running"}
+            onStopAgent={() => void api.interrupt(activeFullscreen.thread.id)}
+            threadTitle={activeFullscreen.thread.title}
+            sidebarCollapsed={sidebarCollapsed}
+            onToggleSidebar={() => setSidebarCollapsed((v) => !v)}
+            onSwitchToSplit={() =>
+              expandSurfaceToSplit(activeFullscreen.thread.id, activeFullscreen.binding.bindingId)
+            }
+            onSwitchToPopover={() =>
+              shrinkSurfaceToPopover(activeFullscreen.binding.bindingId)
+            }
+            onExitFullscreen={() => exitAnyFullscreen("popover")}
+            onSubscribe={subscribeSurface}
+            onUnsubscribe={unsubscribeSurface}
+            onPointer={sendPointer}
+            onKey={sendKey}
+            onTerminalInput={sendTerminalInput}
+            onAction={sendSurfaceAction}
+          />
+        ) : !layout ? (
           <>
             <header className="workspace-topbar">
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -555,6 +638,7 @@ export function App() {
             onClickWeb={(t, leafId) => void handleClickWeb(t, leafId)}
             onClickSoftware={(t) => handleClickSoftware(t)}
             onExpandSurface={expandSurfaceToSplit}
+            onFullscreenSurface={fullscreenSurfaceToStage}
             onShrinkSurfaceToPopover={shrinkSurfaceToPopover}
             onHideSurface={hideSurface}
             onDetachSurface={handleDetachSurface}
@@ -639,6 +723,7 @@ export function App() {
         <NewSessionModal
           providers={providers}
           defaultCwd={defaultCwd}
+          kind={newModal.kind}
           presetRepo={newModal.presetRepo}
           defaultSplitDirection={newModal.splitDirection}
           onCreate={handleCreateThread}
@@ -656,6 +741,8 @@ export function App() {
           onChangeState={(bindingId, state) => {
             if (state === "expanded") {
               expandSurfaceToSplit(softwareModalThread.id, bindingId);
+            } else if (state === "fullscreen") {
+              fullscreenSurfaceToStage(softwareModalThread.id, bindingId);
             } else if (state === "popover") {
               shrinkSurfaceToPopover(bindingId);
             } else {

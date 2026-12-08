@@ -12,12 +12,13 @@ import { api } from "../api.js";
 import { SurfaceAvatar } from "./AgentAvatar.js";
 
 /**
- * 3-state Surface visibility model:
- *   expanded  -> Orca split tab right beside the owning AI chat pane
- *   popover   -> Freely draggable & resizable floating Web / CUA window inside the owning AI chat pane
- *   hidden    -> Completely hidden from canvas (re-summon via Web / CUA chip or sidebar)
+ * 4-state Surface visibility model:
+ *   popover    -> Freely draggable & resizable floating Web / CUA window inside the owning AI chat pane
+ *   expanded   -> Orca split tab right beside the owning AI chat pane
+ *   fullscreen -> Full-screen standalone App mode filling the main workspace (work directly, zero interference)
+ *   hidden     -> Completely hidden from canvas (re-summon via Web / CUA chip)
  */
-export type SurfaceViewState = "expanded" | "popover" | "hidden";
+export type SurfaceViewState = "expanded" | "popover" | "fullscreen" | "hidden";
 
 function stripAnsi(raw: string): string {
   return raw
@@ -31,7 +32,10 @@ interface SurfaceLiveProps {
   binding: SurfaceBinding;
   frame: SurfaceFrame | null;
   terminalText: string;
+  isAgentRunning?: boolean;
+  onStopAgent?: () => void;
   compact?: boolean;
+  fullscreen?: boolean;
   onSubscribe: (bindingId: string) => void;
   onUnsubscribe: (bindingId: string) => void;
   onPointer: (bindingId: string, event: SurfacePointerEvent) => void;
@@ -44,7 +48,10 @@ export function SurfaceLiveBody({
   binding,
   frame,
   terminalText,
+  isAgentRunning = false,
+  onStopAgent,
   compact = false,
+  fullscreen = false,
   onSubscribe,
   onUnsubscribe,
   onPointer,
@@ -107,6 +114,27 @@ export function SurfaceLiveBody({
     }
   };
 
+  const isHuman = binding.controlOwner === "human";
+
+  const handleTakeControl = () => {
+    onAction(binding.bindingId, {
+      type: "handoff_to_human",
+      reason: "用户主动接管控制 (Take Control)",
+    });
+  };
+
+  const handleStopAndTakeControl = () => {
+    onStopAgent?.();
+    onAction(binding.bindingId, {
+      type: "handoff_to_human",
+      reason: "用户点击 Stop 紧急停止 Agent 操作",
+    });
+  };
+
+  const handleHandBack = () => {
+    onAction(binding.bindingId, { type: "resume_agent" });
+  };
+
   return (
     <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
       {binding.kind === "browser" && (
@@ -150,70 +178,130 @@ export function SurfaceLiveBody({
         </div>
       )}
 
-      {binding.renderMode === "terminal" ? (
-        <div className="surf-term">
-          <pre ref={termRef} className="surf-term-log">
-            {stripAnsi(terminalText) || `已连接 ${binding.title} (${binding.hostLabel})...\n`}
-          </pre>
-          <form
-            className="surf-term-in"
-            onSubmit={(e) => {
-              e.preventDefault();
-              onTerminalInput(binding.bindingId, cmdInput + "\r");
-              setCmdInput("");
-            }}
-          >
-            <span style={{ color: "var(--lime)" }}>$</span>
-            <input
-              value={cmdInput}
-              onChange={(e) => setCmdInput(e.target.value)}
-              placeholder="输入命令回车执行..."
-            />
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              style={{ color: "#9c9b95", height: 24, padding: "0 7px" }}
-              onClick={() => onTerminalInput(binding.bindingId, "\x03")}
+      <div className="surf-stage">
+        {binding.renderMode === "terminal" ? (
+          <div className="surf-term">
+            <pre ref={termRef} className="surf-term-log">
+              {stripAnsi(terminalText) || `已连接 ${binding.title} (${binding.hostLabel})...\n`}
+            </pre>
+            <form
+              className="surf-term-in"
+              onSubmit={(e) => {
+                e.preventDefault();
+                onTerminalInput(binding.bindingId, cmdInput + "\r");
+                setCmdInput("");
+              }}
             >
-              ^C
-            </button>
-          </form>
-        </div>
-      ) : (
-        <div className="surf-canvas-stage">
-          {frame ? (
-            <div
-              tabIndex={0}
-              className={`surf-frame ${binding.orientation === "portrait" ? "portrait" : ""}`}
-              style={compact && binding.orientation === "portrait" ? { maxWidth: 168 } : undefined}
-              onClick={handleClick}
-              onWheel={handleWheel}
-              onKeyDown={handleKeyDown}
-              title="点击交互、滚轮滚动、聚焦后可直接键入"
-            >
-              <img
-                src={`data:${frame.mimeType};base64,${frame.dataBase64}`}
-                alt={binding.title}
+              <span style={{ color: "var(--text)" }}>$</span>
+              <input
+                value={cmdInput}
+                onChange={(e) => setCmdInput(e.target.value)}
+                placeholder="输入命令回车执行..."
               />
-            </div>
-          ) : (
-            <div style={{ textAlign: "center", color: "#9c9b95", padding: 18, fontSize: 13 }}>
-              <div style={{ color: "#e6e5e0", fontWeight: 500, marginBottom: 6 }}>
-                {binding.title}
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                style={{ color: "#9c9b95", height: 24, padding: "0 7px" }}
+                onClick={() => onTerminalInput(binding.bindingId, "\x03")}
+              >
+                ^C
+              </button>
+            </form>
+          </div>
+        ) : (
+          <div className="surf-canvas-stage" style={fullscreen ? { padding: 14 } : undefined}>
+            {frame ? (
+              <div
+                tabIndex={0}
+                className={`surf-frame ${binding.orientation === "portrait" ? "portrait" : ""}`}
+                style={compact && binding.orientation === "portrait" ? { maxWidth: 168 } : undefined}
+                onClick={handleClick}
+                onWheel={handleWheel}
+                onKeyDown={handleKeyDown}
+                title="点击交互、滚轮滚动、聚焦后可直接键入"
+              >
+                <img
+                  src={`data:${frame.mimeType};base64,${frame.dataBase64}`}
+                  alt={binding.title}
+                />
               </div>
-              <div style={{ fontSize: 12.5 }}>
-                {binding.kind === "browser"
-                  ? "正在连接已登录浏览器画面..."
-                  : binding.kind === "phone"
-                    ? "手机 Surface 槽位已就绪"
-                    : binding.location === "remote"
-                      ? "远程桌面 Surface 槽位已就绪"
-                      : "正在获取 CUA 桌面软件实时画面..."}
+            ) : (
+              <div style={{ textAlign: "center", color: "#a1a1aa", padding: 20, fontSize: 13.5 }}>
+                <div style={{ color: "#f4f4f6", fontWeight: 500, marginBottom: 6 }}>
+                  {binding.title}
+                </div>
+                <div style={{ fontSize: 13 }}>
+                  {binding.kind === "browser"
+                    ? "已复用当前浏览器登录态 · 正在同步画面..."
+                    : binding.kind === "phone"
+                      ? "手机 Surface 槽位已就绪"
+                      : binding.location === "remote"
+                        ? "远程桌面 Surface 槽位已就绪"
+                        : "正在同步 CUA 桌面软件实时画面..."}
+                </div>
               </div>
+            )}
+          </div>
+        )}
+
+        {/* Grok Bot / Ego-Lite Floating Contention Control HUD: Take Control & Stop */}
+        <div
+          className={`surf-hud-wrap ${compact ? "compact" : ""} ${binding.renderMode === "terminal" ? "above-term" : ""}`}
+        >
+          <div className={`surf-hud ${compact ? "compact" : ""}`}>
+            <span className="hud-status">
+              <span className={`hud-dot ${isHuman ? "hud-dot-human" : "hud-dot-live"}`} />
+              <span>
+                {isHuman
+                  ? isAgentRunning
+                    ? "已接管 · Agent 等待中"
+                    : compact
+                      ? "你正在操作"
+                      : "你正在操作 · 与其他 Agent 互不干扰"
+                  : isAgentRunning
+                    ? "Agent 正在操作"
+                    : compact
+                      ? "Agent 控制中"
+                      : "Agent 控制中 · 复用登录态"}
+              </span>
+            </span>
+
+            <div className="hud-actions">
+              {isHuman ? (
+                <button
+                  type="button"
+                  className="hud-btn hud-btn-primary"
+                  onClick={handleHandBack}
+                  title="把控制权交还给 Agent 继续执行"
+                >
+                  交还 Agent
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="hud-btn hud-btn-primary"
+                  onClick={handleTakeControl}
+                  title="立刻接管鼠标与键盘控制权（Take Control）"
+                >
+                  Take Control
+                </button>
+              )}
+
+              {(!isHuman || isAgentRunning) && (
+                <button
+                  type="button"
+                  className="hud-btn hud-btn-stop"
+                  onClick={handleStopAndTakeControl}
+                  title="立即停止 Agent 对当前窗口的操作（Stop）"
+                >
+                  <span style={{ fontSize: 10, lineHeight: 1 }}>■</span>
+                  <span>Stop</span>
+                </button>
+              )}
             </div>
-          )}
+          </div>
         </div>
-      )}
+      </div>
     </div>
   );
 }
@@ -231,6 +319,7 @@ interface IntentSurfacePopoverProps extends SurfaceLiveProps {
   zIndex: number;
   onBringToFront: () => void;
   onExpand: () => void;
+  onFullscreen: () => void;
   onHide: () => void;
 }
 
@@ -238,18 +327,22 @@ interface IntentSurfacePopoverProps extends SurfaceLiveProps {
  * State 2: Freely Draggable & Resizable Floating Web / CUA Window inside its owning AI chat pane.
  * - Drag by title bar anywhere inside the chat pane (clamped safely inside pane bounds)
  * - Resize freely from bottom-right corner handle
- * - Click `展开` -> State 1 (real Orca split pane)
- * - Click `−` -> State 3 (completely hidden; re-summon via Web / CUA chip or sidebar)
+ * - Click `分屏` -> State 1 (real Orca split pane)
+ * - Click `全屏` -> State 3 (full-screen standalone app mode)
+ * - Click `−` -> State 4 (completely hidden; re-summon via Web / CUA chip)
  */
 export function IntentSurfacePopover({
   binding,
   frame,
   terminalText,
+  isAgentRunning = false,
+  onStopAgent,
   containerRef,
   stackIndex,
   zIndex,
   onBringToFront,
   onExpand,
+  onFullscreen,
   onHide,
   onSubscribe,
   onUnsubscribe,
@@ -386,39 +479,14 @@ export function IntentSurfacePopover({
               <circle cx="7.5" cy="11" r="1.1" />
             </svg>
           </span>
-          <SurfaceAvatar kind={binding.kind} tone={needsHuman ? "attention" : "active"} size="sm" />
+          <SurfaceAvatar kind={binding.kind} tone={needsHuman ? "neutral" : "active"} size="sm" />
           <span>{label}</span>
-          {needsHuman && (
-            <span style={{ fontSize: 12, fontWeight: 500, color: "var(--attention)" }}>· 人工接管</span>
-          )}
+          <span style={{ fontSize: 12, fontWeight: 500, color: "var(--text-3)" }}>
+            · {needsHuman ? "用户控制" : "Agent 控制"}
+          </span>
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
-          {needsHuman ? (
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              style={{ height: 24, padding: "0 8px", fontSize: 12 }}
-              onClick={() => onAction(binding.bindingId, { type: "resume_agent" })}
-            >
-              交还
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              style={{ height: 24, padding: "0 7px", fontSize: 12 }}
-              onClick={() =>
-                onAction(binding.bindingId, {
-                  type: "handoff_to_human",
-                  reason: "用户在浮窗内主动接管",
-                })
-              }
-            >
-              接管
-            </button>
-          )}
-
           {(binding.kind === "browser" || binding.kind === "desktop") && (
             <button
               type="button"
@@ -436,9 +504,19 @@ export function IntentSurfacePopover({
             className="btn btn-sm"
             style={{ height: 24, padding: "0 8px", fontSize: 12 }}
             onClick={onExpand}
-            title="展开为分屏边栏"
+            title="并排分屏展开"
           >
-            展开
+            分屏
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            style={{ height: 24, padding: "0 8px", fontSize: 12 }}
+            onClick={onFullscreen}
+            title="全屏展开为独立应用，直接在里面工作"
+          >
+            全屏
           </button>
 
           <button
@@ -458,6 +536,8 @@ export function IntentSurfacePopover({
           binding={binding}
           frame={frame}
           terminalText={terminalText}
+          isAgentRunning={isAgentRunning}
+          onStopAgent={onStopAgent}
           compact
           onSubscribe={onSubscribe}
           onUnsubscribe={onUnsubscribe}
@@ -478,6 +558,131 @@ export function IntentSurfacePopover({
           </svg>
         </div>
       </div>
+    </div>
+  );
+}
+
+interface FullscreenSurfaceStageProps extends SurfaceLiveProps {
+  threadTitle: string;
+  sidebarCollapsed: boolean;
+  onToggleSidebar: () => void;
+  onSwitchToSplit: () => void;
+  onSwitchToPopover: () => void;
+  onExitFullscreen: () => void;
+}
+
+/**
+ * State 3: Full-Screen Native App Mode
+ * Fills the entire main stage so the user can work directly inside the logged-in web app or
+ * CUA desktop software right inside Disbot — zero interference with other Agents running in parallel.
+ */
+export function FullscreenSurfaceStage({
+  binding,
+  frame,
+  terminalText,
+  isAgentRunning = false,
+  onStopAgent,
+  threadTitle,
+  sidebarCollapsed,
+  onToggleSidebar,
+  onSwitchToSplit,
+  onSwitchToPopover,
+  onExitFullscreen,
+  onSubscribe,
+  onUnsubscribe,
+  onPointer,
+  onKey,
+  onTerminalInput,
+  onAction,
+}: FullscreenSurfaceStageProps) {
+  const title = binding.kind === "browser" ? "Web · 独立工作区" : binding.title;
+
+  return (
+    <div className="fullscreen-stage">
+      <header className="fullscreen-appbar">
+        <div className="fullscreen-appbar-left">
+          {sidebarCollapsed && (
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={onToggleSidebar}
+              title="展开左侧边栏"
+            >
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <rect x="1.75" y="2.5" width="12.5" height="11" rx="2" stroke="currentColor" strokeWidth="1.35" />
+                <path d="M5.75 2.75V13.25" stroke="currentColor" strokeWidth="1.35" />
+              </svg>
+            </button>
+          )}
+          <SurfaceAvatar
+            kind={binding.kind}
+            tone={binding.controlOwner === "human" ? "neutral" : "active"}
+            size="md"
+          />
+          <span className="fullscreen-app-title">{title}</span>
+          <button
+            type="button"
+            className="fullscreen-origin-pill"
+            onClick={onExitFullscreen}
+            title="返回所属会话"
+          >
+            <span>来自：{threadTitle}</span>
+          </button>
+          <span className="fullscreen-mode-tag">全屏独立应用 · 复用登录态 · 互不干扰</span>
+        </div>
+
+        <div className="fullscreen-appbar-actions">
+          {(binding.kind === "browser" || binding.kind === "desktop") && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => onAction(binding.bindingId, { type: "focus_native" })}
+              title="切到本机原生窗口"
+            >
+              ↗原生
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={onSwitchToSplit}
+            title="切换为聊天+应用并排分屏"
+          >
+            并排分屏
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={onSwitchToPopover}
+            title="缩回可拖拽悬浮窗"
+          >
+            缩成浮窗
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={onExitFullscreen}
+            title="退出全屏 (Esc)"
+          >
+            退出全屏
+          </button>
+        </div>
+      </header>
+
+      <SurfaceLiveBody
+        binding={binding}
+        frame={frame}
+        terminalText={terminalText}
+        isAgentRunning={isAgentRunning}
+        onStopAgent={onStopAgent}
+        fullscreen
+        onSubscribe={onSubscribe}
+        onUnsubscribe={onUnsubscribe}
+        onPointer={onPointer}
+        onKey={onKey}
+        onTerminalInput={onTerminalInput}
+        onAction={onAction}
+      />
     </div>
   );
 }
@@ -630,6 +835,18 @@ export function SoftwareAttachModal({
                             }}
                           >
                             分屏
+                          </button>
+                        )}
+                        {st !== "fullscreen" && (
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            onClick={() => {
+                              onChangeState(b.bindingId, "fullscreen");
+                              onClose();
+                            }}
+                          >
+                            全屏
                           </button>
                         )}
                         <button

@@ -1,74 +1,83 @@
 /* ============================================================================
- * Disbot — Intent Design Language × Orca Layout × Chinese Knot Identity
+ * Disbot — Intent Precision × Orca Layout × Ganbei Monochrome White/Gradient-Grey
  *
- * - Comfortable, legible typography scale (15px base, 15.5px chat, 14px sidebar)
- * - Intent architectural precision: warm stone borders, 5/7/9px radii, 135° hatch
- * - Forest Emerald primary + Acid-Lime active + Cinnabar Chinese Knot brand seal
+ * - Pure monochrome white, silver & subtle vertical gradient-grey palette (Ganbei Cloud inspired)
+ * - Comfortable legible typography scale (15px base, 15.5px chat, 14px sidebar)
+ * - Cinnabar Chinese Knot brand seal as the single iconic accent
  * - Orca 3-zone shell: collapsible Bots + Projects sidebar, recursive splits, right drawer
- * - Freely draggable & resizable floating Web / CUA windows inside each AI chat pane
+ * - 4-state Web / CUA surfaces: Draggable Popover ↔ Split Pane ↔ Full-Screen App ↔ Hidden
+ * - Grok Bot / Ego-Lite floating Take Control & Stop HUD on contested surfaces
  * ============================================================================ */
 
 :root {
   color-scheme: light;
 
-  /* Intent Light Surface & Warm Stone Neutral Scale */
-  --bg: hsl(0 0% 100%);
-  --sidebar: hsl(0 0% 96%);
-  --surface: hsl(0 0% 100%);
-  --popover: hsl(60 5% 94.5%);
-  --muted: hsl(20 4.8% 90.5%);
-  --hover: hsl(20 4.8% 92.2%);
-  --active-row: hsl(20 4.8% 88.5%);
-  --border: hsl(20 4.8% 87.6%);
-  --border-subtle: hsl(20 4.8% 91.5%);
-  --border-strong: hsl(20 4.8% 78%);
+  /* Light Alabaster & Cool Silver-Grey Scale (Ganbei Light) */
+  --bg: #ffffff;
+  --sidebar: #f5f5f7;
+  --surface: #ffffff;
+  --popover: #f2f2f5;
+  --muted: #ececf0;
+  --hover: #e7e7ec;
+  --active-row: #e0e0e6;
+  --border: #e1e1e7;
+  --border-subtle: #ededf1;
+  --border-strong: #c6c6cf;
 
   /* Typography Ink */
-  --text: hsl(0 0% 5%);
-  --text-body: hsl(0 0% 17%);
-  --text-2: hsl(60 0.8% 34%);
-  --text-3: hsl(60 0.8% 49%);
-  --text-4: hsl(60 0.8% 64%);
+  --text: #0d0d10;
+  --text-body: #242429;
+  --text-2: #52525b;
+  --text-3: #71717a;
+  --text-4: #a1a1aa;
 
   /* Brand Seal (Chinese Knot Cinnabar Vermilion) */
   --knot-red: #d4382c;
   --knot-fg: #ffffff;
 
-  /* Intent Semantic Palette */
-  --primary: hsl(145 67% 28%);
-  --primary-hover: hsl(145 67% 23%);
+  /* Monochrome White / Graphite / Gradient-Grey Interactive Palette */
+  --primary: #18181b;
+  --primary-hover: #09090b;
   --primary-fg: #ffffff;
-  --primary-soft: hsl(145 45% 93%);
+  --primary-soft: rgba(24, 24, 27, 0.075);
 
-  --lime: hsl(67 72% 58%);
-  --lime-fg: hsl(0 0% 6%);
-  --attention: hsl(31 100% 60%);
-  --attention-fg: hsl(0 0% 6%);
-  --attention-soft: hsl(31 100% 94%);
-  --completed: hsl(145 20% 88%);
-  --completed-fg: hsl(154 36% 24%);
-  --waiting: hsl(263 74% 81%);
-  --waiting-fg: hsl(263 36% 20%);
-  --danger: hsl(0 63% 36%);
-  --danger-bg: hsl(0 65% 94%);
-  --danger-surface: hsl(0 72% 62%);
-  --unread: hsl(217 91% 58%);
+  --grad-card: linear-gradient(180deg, #ffffff 0%, #f4f4f7 100%);
+  --grad-active: linear-gradient(180deg, #f2f2f5 0%, #e4e4ea 100%);
+  --grad-pill: linear-gradient(180deg, #ffffff 0%, #ededf2 100%);
+  --grad-primary: linear-gradient(180deg, #2b2b31 0%, #111114 100%);
+  --grad-primary-hover: linear-gradient(180deg, #1d1d22 0%, #09090b 100%);
+  --grad-hud: linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(242, 242, 247, 0.96) 100%);
 
-  /* Diff Accents */
-  --diff-add-text: hsl(145 67% 26%);
-  --diff-add-bg: hsl(145 60% 94%);
-  --diff-del-text: hsl(0 63% 38%);
-  --diff-del-bg: hsl(0 68% 95%);
+  /* Semantic Status (Restrained Monochrome Silver & Slate) */
+  --lime: #1f1f24;
+  --lime-fg: #ffffff;
+  --attention: #27272c;
+  --attention-fg: #ffffff;
+  --attention-soft: linear-gradient(180deg, #f7f7fa 0%, #ececf1 100%);
+  --completed: #e8e8ee;
+  --completed-fg: #18181b;
+  --waiting: #dcdce4;
+  --waiting-fg: #27272c;
+  --danger: #b91c1c;
+  --danger-bg: #fef2f2;
+  --danger-surface: #dc2626;
+  --unread: #18181b;
+
+  /* Diff Accents (Strictly reserved for code +/- lines) */
+  --diff-add-text: hsl(145 55% 28%);
+  --diff-add-bg: hsl(145 48% 94%);
+  --diff-del-text: hsl(0 60% 40%);
+  --diff-del-bg: hsl(0 64% 95%);
 
   /* Intent Signature 135° Architectural Surface Hatch */
   --surface-hatch: repeating-linear-gradient(
     135deg,
-    color-mix(in srgb, var(--muted) 42%, var(--bg)) 0 1px,
+    color-mix(in srgb, var(--muted) 45%, var(--bg)) 0 1px,
     var(--bg) 1px 9px,
-    color-mix(in srgb, var(--border) 35%, transparent) 9px 10px
+    color-mix(in srgb, var(--border) 38%, transparent) 9px 10px
   );
 
-  /* Intent Precision Radii */
+  /* Precision Radii */
   --r-xs: 4px;
   --r-sm: 6px;
   --r-md: 8px;
@@ -83,7 +92,7 @@
 
   /* Tight Elevations */
   --sh-raised: 0 1px 2px rgba(0, 0, 0, 0.08);
-  --sh-overlay: 0 10px 28px rgba(0, 0, 0, 0.16), 0 2px 8px rgba(0, 0, 0, 0.08);
+  --sh-overlay: 0 12px 32px rgba(0, 0, 0, 0.14), 0 2px 8px rgba(0, 0, 0, 0.06);
 
   /* Typography */
   --font: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC",
@@ -99,59 +108,69 @@
 [data-theme="dark"] {
   color-scheme: dark;
 
-  --bg: hsl(0 0% 10.2%);
-  --sidebar: hsl(0 0% 13.8%);
-  --surface: hsl(0 0% 12.2%);
-  --popover: hsl(0 0% 15.5%);
-  --muted: hsl(0 0% 17%);
-  --hover: hsl(60 0.8% 19%);
-  --active-row: hsl(60 0.8% 22.5%);
-  --border: hsl(60 0.8% 24%);
-  --border-subtle: hsl(60 0.8% 19.5%);
-  --border-strong: hsl(60 0.8% 32%);
+  /* Ganbei Cloud Deep Graphite + Silver-Grey Scale */
+  --bg: #0c0c0e;
+  --sidebar: #111114;
+  --surface: #141418;
+  --popover: #17171c;
+  --muted: #1d1d23;
+  --hover: #212128;
+  --active-row: #282830;
+  --border: rgba(255, 255, 255, 0.095);
+  --border-subtle: rgba(255, 255, 255, 0.055);
+  --border-strong: rgba(255, 255, 255, 0.22);
 
-  --text: hsl(0 0% 97%);
-  --text-body: hsl(20 4.8% 88%);
-  --text-2: hsl(20 4.8% 74%);
-  --text-3: hsl(20 4.8% 58%);
-  --text-4: hsl(20 4.8% 43%);
+  --text: #f5f5f7;
+  --text-body: #e2e2e7;
+  --text-2: #a8a8b3;
+  --text-3: #787885;
+  --text-4: #52525e;
 
   --knot-red: #dc4336;
   --knot-fg: #ffffff;
 
-  --primary: hsl(145 58% 55%);
-  --primary-hover: hsl(145 58% 62%);
-  --primary-fg: hsl(154 25% 9%);
-  --primary-soft: hsl(145 30% 18%);
+  /* Ganbei Cloud Monochrome White + Silver Gradient-Grey */
+  --primary: #f4f4f6;
+  --primary-hover: #ffffff;
+  --primary-fg: #0b0b0d;
+  --primary-soft: rgba(255, 255, 255, 0.09);
 
-  --lime: hsl(67 78% 68%);
-  --lime-fg: hsl(0 0% 7%);
-  --attention: hsl(31 100% 70%);
-  --attention-fg: hsl(0 0% 7%);
-  --attention-soft: hsl(31 45% 18%);
-  --completed: hsl(145 14% 24%);
-  --completed-fg: hsl(135 20% 86%);
-  --waiting: hsl(259 64% 75%);
-  --waiting-fg: hsl(0 0% 7%);
-  --danger: hsl(0 70% 84%);
-  --danger-bg: hsl(0 35% 22%);
-  --danger-surface: hsl(0 79% 70%);
-  --unread: hsl(213 94% 68%);
+  --grad-card: linear-gradient(180deg, #1b1b21 0%, #131317 100%);
+  --grad-active: linear-gradient(180deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.045) 100%);
+  --grad-pill: linear-gradient(180deg, #2a2a32 0%, #1d1d23 100%);
+  --grad-primary: linear-gradient(180deg, #ffffff 0%, #dcdce2 100%);
+  --grad-primary-hover: linear-gradient(180deg, #ffffff 0%, #ededf2 100%);
+  --grad-hud: linear-gradient(180deg, rgba(30, 30, 37, 0.92) 0%, rgba(16, 16, 20, 0.96) 100%);
 
-  --diff-add-text: hsl(145 58% 62%);
-  --diff-add-bg: hsl(145 34% 15%);
-  --diff-del-text: hsl(0 75% 74%);
-  --diff-del-bg: hsl(0 35% 17%);
+  /* Monochrome Status Accents (Zero Neon Green) */
+  --lime: #e4e4ea;
+  --lime-fg: #0b0b0d;
+  --attention: #f4f4f6;
+  --attention-fg: #0b0b0d;
+  --attention-soft: linear-gradient(180deg, rgba(255, 255, 255, 0.085) 0%, rgba(255, 255, 255, 0.03) 100%);
+  --completed: #26262e;
+  --completed-fg: #e4e4ea;
+  --waiting: #30303a;
+  --waiting-fg: #d4d4dc;
+  --danger: #fca5a5;
+  --danger-bg: rgba(239, 68, 68, 0.14);
+  --danger-surface: #ef4444;
+  --unread: #f4f4f6;
+
+  --diff-add-text: hsl(145 50% 62%);
+  --diff-add-bg: hsl(145 28% 14%);
+  --diff-del-text: hsl(0 68% 72%);
+  --diff-del-bg: hsl(0 32% 16%);
 
   --surface-hatch: repeating-linear-gradient(
     135deg,
-    color-mix(in srgb, var(--muted) 48%, var(--bg)) 0 1px,
-    var(--bg) 1px 9px,
-    color-mix(in srgb, var(--border) 30%, transparent) 9px 10px
+    rgba(255, 255, 255, 0.04) 0 1px,
+    transparent 1px 9px,
+    rgba(255, 255, 255, 0.02) 9px 10px
   );
 
-  --sh-raised: 0 1px 2px rgba(0, 0, 0, 0.34);
-  --sh-overlay: 0 14px 36px rgba(0, 0, 0, 0.6), 0 3px 12px rgba(0, 0, 0, 0.42);
+  --sh-raised: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --sh-overlay: 0 18px 44px rgba(0, 0, 0, 0.68), 0 3px 12px rgba(0, 0, 0, 0.45);
 }
 
 * {
@@ -253,8 +272,8 @@ textarea {
 }
 
 .agent-avatar.tone-active {
-  background: var(--lime);
-  color: var(--lime-fg);
+  background: var(--grad-primary);
+  color: var(--primary-fg);
 }
 
 .agent-avatar.tone-active::after {
@@ -263,7 +282,7 @@ textarea {
   inset: 0;
   background-image: repeating-linear-gradient(
     -45deg,
-    rgba(255, 255, 255, 0.32) 0 2px,
+    rgba(255, 255, 255, 0.28) 0 2px,
     transparent 2px 6px
   );
   background-size: 16px 16px;
@@ -272,8 +291,9 @@ textarea {
 }
 
 .agent-avatar.tone-attention {
-  background: var(--attention);
-  color: var(--attention-fg);
+  background: var(--grad-pill);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
 }
 
 .agent-avatar.tone-completed {
@@ -457,7 +477,7 @@ textarea {
   padding: 9px 10px;
   border-radius: var(--r-md);
   border: 1px solid var(--border);
-  background: var(--bg);
+  background: var(--grad-card);
   display: flex;
   align-items: center;
   gap: 10px;
@@ -471,7 +491,8 @@ textarea {
 }
 
 .orca-bot-card.active {
-  border-color: var(--primary);
+  background: var(--grad-active);
+  border-color: var(--border-strong);
   box-shadow: var(--sh-raised);
 }
 
@@ -680,7 +701,8 @@ textarea {
   transition: opacity var(--motion-fast) ease, border-color var(--motion-fast) ease, color var(--motion-fast) ease;
 }
 
-.orca-wt-card:hover .split-add-btn {
+.orca-wt-card:hover .split-add-btn,
+.orca-bot-card:hover .split-add-btn {
   opacity: 1;
 }
 
@@ -752,14 +774,15 @@ textarea {
 }
 
 .btn-primary {
-  background: var(--primary);
+  background: var(--grad-primary);
   color: var(--primary-fg);
   border-color: transparent;
   font-weight: 600;
+  box-shadow: var(--sh-raised);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: var(--primary-hover);
+  background: var(--grad-primary-hover);
   border-color: transparent;
 }
 
@@ -821,9 +844,9 @@ textarea {
 }
 
 .intent-seg-item.active {
-  background: var(--bg);
+  background: var(--grad-pill);
   color: var(--text);
-  border-color: var(--border);
+  border-color: var(--border-strong);
   box-shadow: var(--sh-raised);
 }
 
@@ -832,8 +855,8 @@ textarea {
   height: 20px;
   padding: 0 6px;
   border-radius: var(--r-xs);
-  background: var(--attention);
-  color: var(--attention-fg);
+  background: var(--grad-primary);
+  color: var(--primary-fg);
   font-family: var(--mono);
   font-size: 12px;
   font-weight: 700;
@@ -1023,9 +1046,9 @@ textarea {
 }
 
 .pane-tab.active {
-  background: var(--bg);
+  background: var(--grad-card);
   color: var(--text);
-  border-color: var(--border);
+  border-color: var(--border-strong);
   box-shadow: var(--sh-raised);
 }
 
@@ -1098,9 +1121,9 @@ textarea {
 }
 
 .surface-chip.active {
-  background: var(--primary-soft);
-  border-color: color-mix(in srgb, var(--primary) 38%, var(--border));
-  color: var(--primary);
+  background: var(--grad-active);
+  border-color: var(--border-strong);
+  color: var(--text);
 }
 
 .pane-body {
@@ -1287,10 +1310,11 @@ textarea {
   font-family: var(--mono);
   font-size: 11px;
   font-weight: 600;
-  padding: 2px 6px;
+  padding: 2px 7px;
   border-radius: var(--r-xs);
-  background: var(--primary-soft);
-  color: var(--primary);
+  background: var(--grad-pill);
+  border: 1px solid var(--border);
+  color: var(--text-2);
   flex-shrink: 0;
 }
 
@@ -1309,7 +1333,7 @@ textarea {
   height: 26px;
   padding: 0 9px;
   border-radius: var(--r-xs);
-  border: none;
+  border: 1px solid transparent;
   background: transparent;
   font-family: var(--mono);
   font-size: 12px;
@@ -1322,8 +1346,9 @@ textarea {
 .effort-step:hover { color: var(--text); }
 
 .effort-step.active {
-  background: var(--primary-soft);
-  color: var(--primary);
+  background: var(--grad-active);
+  border-color: var(--border-strong);
+  color: var(--text);
   font-weight: 600;
 }
 
@@ -1341,7 +1366,7 @@ textarea {
   margin: 0 auto 10px;
   padding: 14px 16px;
   border-radius: var(--r-md);
-  border: 1px solid var(--attention);
+  border: 1px solid var(--border-strong);
   background: var(--attention-soft);
   display: flex;
   flex-direction: column;
@@ -1551,7 +1576,7 @@ textarea {
   height: 32px;
   border-radius: var(--r-sm);
   border: none;
-  background: var(--primary);
+  background: var(--grad-primary);
   color: var(--primary-fg);
   font-size: 17px;
   font-weight: 700;
@@ -1561,7 +1586,7 @@ textarea {
   cursor: pointer;
 }
 
-.composer-send-btn:hover:not(:disabled) { background: var(--primary-hover); }
+.composer-send-btn:hover:not(:disabled) { background: var(--grad-primary-hover); }
 .composer-send-btn:disabled { opacity: 0.35; cursor: not-allowed; }
 
 .composer-stop-btn {
@@ -1673,7 +1698,234 @@ textarea {
 }
 
 .float-resize-se:hover {
-  color: var(--lime);
+  color: var(--text);
+}
+
+/* ============================================================================
+ * Full-Screen Native App Mode & Grok Bot / Ego-Lite Take Control + Stop HUD
+ * ============================================================================ */
+
+.fullscreen-stage {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  position: relative;
+}
+
+.fullscreen-appbar {
+  height: var(--chrome-h);
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--sidebar);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.fullscreen-appbar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.fullscreen-app-title {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fullscreen-origin-pill {
+  height: 26px;
+  padding: 0 9px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border);
+  background: var(--grad-pill);
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color var(--motion-fast) ease, color var(--motion-fast) ease;
+}
+
+.fullscreen-origin-pill:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.fullscreen-mode-tag {
+  font-size: 12px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.fullscreen-appbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.surf-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+}
+
+/* Grok Bot / Ego-Lite Floating Take Control + Stop Pill HUD */
+.surf-hud-wrap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 14px;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 12;
+  padding: 0 12px;
+}
+
+.surf-hud-wrap.compact {
+  bottom: 10px;
+}
+
+.surf-hud-wrap.above-term {
+  bottom: 52px;
+}
+
+.surf-hud {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  padding: 6px 8px 6px 14px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--grad-hud);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: var(--sh-overlay);
+}
+
+.surf-hud.compact {
+  gap: 7px;
+  padding: 4px 6px 4px 11px;
+}
+
+.hud-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.surf-hud.compact .hud-status {
+  font-size: 12px;
+  gap: 6px;
+}
+
+.hud-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.hud-dot-live {
+  background: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-soft);
+  animation: hud-pulse 1.6s ease-in-out infinite;
+}
+
+.hud-dot-human {
+  background: var(--text-2);
+  box-shadow: 0 0 0 2px var(--border);
+}
+
+@keyframes hud-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.82); }
+}
+
+.hud-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.hud-btn {
+  height: 30px;
+  padding: 0 13px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border);
+  background: var(--grad-pill);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform var(--motion-fast) ease, border-color var(--motion-fast) ease, background var(--motion-fast) ease;
+}
+
+.surf-hud.compact .hud-btn {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.hud-btn:hover {
+  border-color: var(--border-strong);
+}
+
+.hud-btn:active {
+  transform: scale(0.97);
+}
+
+.hud-btn-primary {
+  background: var(--grad-primary);
+  color: var(--primary-fg);
+  border-color: transparent;
+  box-shadow: var(--sh-raised);
+}
+
+.hud-btn-primary:hover {
+  background: var(--grad-primary-hover);
+  border-color: transparent;
+}
+
+.hud-btn-stop {
+  background: var(--danger-bg);
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger-surface) 38%, transparent);
+}
+
+.hud-btn-stop:hover {
+  border-color: var(--danger-surface);
 }
 
 .surf-nav {

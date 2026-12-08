@@ -87,6 +87,7 @@ export interface SplitPaneWorkspaceProps {
   onClickWeb: (thread: Thread, leafId: string) => void;
   onClickSoftware: (thread: Thread, leafId: string) => void;
   onExpandSurface: (threadId: string, bindingId: string, leafId: string) => void;
+  onFullscreenSurface: (threadId: string, bindingId: string) => void;
   onShrinkSurfaceToPopover: (bindingId: string) => void;
   onHideSurface: (bindingId: string) => void;
   onDetachSurface: (bindingId: string) => Promise<void>;
@@ -417,32 +418,16 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
             </>
           )}
 
-          {activeTab?.kind === "surface" && activeBinding && (
+          {activeTab?.kind === "surface" && activeBinding && activeThread && (
             <>
-              {activeBinding.controlOwner === "human" ? (
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  onClick={() =>
-                    props.onSurfaceAction(activeBinding.bindingId, { type: "resume_agent" })
-                  }
-                >
-                  交还 Agent
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={() =>
-                    props.onSurfaceAction(activeBinding.bindingId, {
-                      type: "handoff_to_human",
-                      reason: "用户在展开分屏内接管操作",
-                    })
-                  }
-                >
-                  接管
-                </button>
-              )}
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => props.onFullscreenSurface(activeThread.id, activeBinding.bindingId)}
+                title="全屏展开为独立应用，直接在里面工作"
+              >
+                全屏展开
+              </button>
 
               {(activeBinding.kind === "browser" || activeBinding.kind === "desktop") && (
                 <button
@@ -461,9 +446,9 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
                 type="button"
                 className="btn btn-sm"
                 onClick={() => props.onShrinkSurfaceToPopover(activeBinding.bindingId)}
-                title="缩回所属 AI 聊天框内的浮窗"
+                title="缩回所属 AI 聊天框内的可拖拽浮窗"
               >
-                缩成弹窗
+                缩成浮窗
               </button>
 
               <button
@@ -526,6 +511,9 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
             onExpandSurface={(bindingId) =>
               props.onExpandSurface(activeThread.id, bindingId, leaf.id)
             }
+            onFullscreenSurface={(bindingId) =>
+              props.onFullscreenSurface(activeThread.id, bindingId)
+            }
             onHideSurface={props.onHideSurface}
             onSubscribeSurface={props.onSubscribeSurface}
             onUnsubscribeSurface={props.onUnsubscribeSurface}
@@ -541,6 +529,8 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
             binding={activeBinding}
             frame={framesByBinding[activeBinding.bindingId] ?? null}
             terminalText={terminalByBinding[activeBinding.bindingId] ?? ""}
+            isAgentRunning={activeThread?.status === "running"}
+            onStopAgent={() => activeThread && void props.onInterrupt(activeThread.id)}
             onSubscribe={props.onSubscribeSurface}
             onUnsubscribe={props.onUnsubscribeSurface}
             onPointer={props.onSurfacePointer}

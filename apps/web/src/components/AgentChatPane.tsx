@@ -114,6 +114,7 @@ interface AgentChatPaneProps {
   onInterrupt: () => Promise<void>;
   onResolveApproval: (id: string, decision: ApprovalDecision) => Promise<void>;
   onExpandSurface: (bindingId: string) => void;
+  onFullscreenSurface: (bindingId: string) => void;
   onHideSurface: (bindingId: string) => void;
   onSubscribeSurface: (bindingId: string) => void;
   onUnsubscribeSurface: (bindingId: string) => void;
@@ -135,6 +136,7 @@ export function AgentChatPane({
   onInterrupt,
   onResolveApproval,
   onExpandSurface,
+  onFullscreenSurface,
   onHideSurface,
   onSubscribeSurface,
   onUnsubscribeSurface,
@@ -386,11 +388,14 @@ export function AgentChatPane({
                 binding={s}
                 frame={framesByBinding[s.bindingId] ?? null}
                 terminalText={terminalByBinding[s.bindingId] ?? ""}
+                isAgentRunning={thread.status === "running"}
+                onStopAgent={() => void onInterrupt()}
                 containerRef={paneRef}
                 stackIndex={idx}
                 zIndex={zIndex}
                 onBringToFront={() => bringToFront(s.bindingId)}
                 onExpand={() => onExpandSurface(s.bindingId)}
+                onFullscreen={() => onFullscreenSurface(s.bindingId)}
                 onHide={() => onHideSurface(s.bindingId)}
                 onSubscribe={onSubscribeSurface}
                 onUnsubscribe={onUnsubscribeSurface}

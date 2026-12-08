@@ -31,17 +31,16 @@ function formatAge(ts: number): string {
 
 interface SidebarProps {
   threads: Thread[];
-  personalThread: Thread | null;
   diffByThread: Record<string, WorkspaceDiff>;
   inboxCount: number;
-  personalAttentionCount: number;
+  attentionCountByThread: Record<string, number>;
   inboxDrawerOpen: boolean;
   activeThreadId: string | null;
   hasOpenPanes: boolean;
   theme: "light" | "dark";
   onToggleTheme: () => void;
   onToggleCollapse: () => void;
-  onOpenPersonal: () => void;
+  onCreatePersonal: () => void;
   onFocusSurface: (threadId: string, bindingId: string) => void;
   onToggleInbox: () => void;
   onOpenNew: (presetRepo?: string) => void;
@@ -49,25 +48,24 @@ interface SidebarProps {
 }
 
 /**
- * Orca-faithful Left Sidebar layout in Intent's clean visual language:
+ * Orca-faithful Left Sidebar layout in Disbot's Ganbei monochrome aesthetic:
  *   1) Brand bar (Chinese Knot seal + Disbot + theme toggle + collapse)
- *   2) Search bar + Inbox top row (like Orca's Search + Tasks)
- *   3) Collapsible `▾ 个人 Agent` section (Orca Bots card + indented Home Chat & active Web/CUA)
- *   4) Collapsible `▾ 项目目录` section (Orca Projects -> Repo -> Worktree cards -> Agent & Web/CUA)
+ *   2) Search bar + Inbox top row
+ *   3) Collapsible `▾ 个人 Agent` section — flat list of individual Personal Agents (no sub-nesting)
+ *   4) Collapsible `▾ 项目目录` section — Repo -> Worktree cards -> Agent & Web/CUA
  */
 export function Sidebar({
   threads,
-  personalThread,
   diffByThread,
   inboxCount,
-  personalAttentionCount,
+  attentionCountByThread,
   inboxDrawerOpen,
   activeThreadId,
   hasOpenPanes,
   theme,
   onToggleTheme,
   onToggleCollapse,
-  onOpenPersonal,
+  onCreatePersonal,
   onFocusSurface,
   onToggleInbox,
   onOpenNew,
@@ -77,6 +75,20 @@ export function Sidebar({
   const [personalSecOpen, setPersonalSecOpen] = useState(true);
   const [projectsSecOpen, setProjectsSecOpen] = useState(true);
   const [collapsedDirs, setCollapsedDirs] = useState<Record<string, boolean>>({});
+
+  const personalThreads = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return threads
+      .filter((t) => t.kind === "personal")
+      .filter((t) => {
+        if (!q) return true;
+        return (
+          t.title.toLowerCase().includes(q) ||
+          t.provider.toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+  }, [threads, query]);
 
   const directories = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -102,13 +114,6 @@ export function Sidebar({
         return bLatest - aLatest;
       });
   }, [threads, query]);
-
-  const personalActive = Boolean(personalThread && activeThreadId === personalThread.id);
-  const personalStatusText = personalAttentionCount > 0
-    ? `${personalAttentionCount} 项待处理`
-    : personalThread?.status === "running"
-      ? `运行中 · ${HARNESS_LABEL[personalThread.provider]}`
-      : `就绪 · ${HARNESS_LABEL[personalThread?.provider ?? "claude"]}`;
 
   return (
     <aside className="sidebar">
@@ -200,7 +205,7 @@ export function Sidebar({
 
         <div className="sidebar-divider" />
 
-        {/* Orca Section 1: ▾ 个人 Agent (modeled after Orca `▾ Bots` -> Scout + nested Home Chat / surfaces) */}
+        {/* Orca Section 1: ▾ 个人 Agent — flat list of individual personal agents, no nested sub-rows */}
         <div className="sidebar-section">
           <div
             className="orca-sec-head"
@@ -218,76 +223,86 @@ export function Sidebar({
               style={{ width: 24, height: 24, fontSize: 16 }}
               onClick={(e) => {
                 e.stopPropagation();
-                onOpenPersonal();
+                onCreatePersonal();
               }}
-              title="打开个人 Agent"
+              title="新建个人 Agent"
             >
               +
             </button>
           </div>
 
           {personalSecOpen && (
-            <div>
-              <button
-                type="button"
-                className={`orca-bot-card ${personalActive ? "active" : ""}`}
-                onClick={onOpenPersonal}
-              >
-                <DisbotLogoMark size={34} />
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div className="orca-bot-title">个人 Agent</div>
-                  <div
-                    className="orca-bot-sub"
-                    style={personalAttentionCount > 0 ? { color: "var(--attention)" } : undefined}
-                  >
-                    {personalStatusText}
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              {personalThreads.length === 0 ? (
+                <button
+                  type="button"
+                  className="orca-bot-card"
+                  onClick={onCreatePersonal}
+                >
+                  <DisbotLogoMark size={32} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div className="orca-bot-title">创建个人 Agent</div>
+                    <div className="orca-bot-sub">常驻助手 · 复用登录态与桌面控制</div>
                   </div>
-                </div>
-                {personalThread && personalThread.surfaces.length > 0 && (
-                  <span className="wt-age">{personalThread.surfaces.length} 窗口</span>
-                )}
-              </button>
-
-              {personalThread && (
-                <div className="orca-children">
-                  <button
-                    type="button"
-                    className={`orca-child-row ${personalActive ? "active" : ""}`}
-                    onClick={onOpenPersonal}
-                  >
-                    <span className="orca-child-left">
-                      <AgentAvatar
-                        provider={personalThread.provider}
-                        tone={threadAvatarTone(personalThread)}
-                        size="sm"
-                      />
-                      <span className="orca-child-label">主对话</span>
-                    </span>
-                    <span className="wt-age">{formatAge(personalThread.updatedAt)}</span>
-                  </button>
-
-                  {personalThread.surfaces.map((s) => (
-                    <button
-                      key={s.bindingId}
-                      type="button"
-                      className="orca-child-row"
-                      onClick={() => onFocusSurface(personalThread.id, s.bindingId)}
-                      title={`打开 ${s.title} 浮窗`}
+                </button>
+              ) : (
+                personalThreads.map((pt) => {
+                  const isActive = activeThreadId === pt.id;
+                  const attn = attentionCountByThread[pt.id] ?? 0;
+                  const statusSub =
+                    attn > 0
+                      ? `${attn} 项待处理 · ${HARNESS_LABEL[pt.provider]}`
+                      : pt.status === "running"
+                        ? `运行中 · ${HARNESS_LABEL[pt.provider]}`
+                        : `${HARNESS_LABEL[pt.provider]}${pt.surfaces.length > 0 ? ` · ${pt.surfaces.length} 窗口` : ""}`;
+                  return (
+                    <div
+                      key={pt.id}
+                      role="button"
+                      tabIndex={0}
+                      className={`orca-bot-card ${isActive ? "active" : ""}`}
+                      onClick={() => onOpenThread(pt.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          onOpenThread(pt.id);
+                        }
+                      }}
                     >
-                      <span className="orca-child-left">
-                        <SurfaceAvatar
-                          kind={s.kind}
-                          tone={s.controlOwner === "human" ? "attention" : "active"}
-                          size="sm"
-                        />
-                        <span className="orca-child-label">
-                          {s.kind === "browser" ? "Web 浮窗" : s.title}
-                        </span>
-                      </span>
-                      <span className="wt-age">{s.kind === "browser" ? "Web" : "CUA"}</span>
-                    </button>
-                  ))}
-                </div>
+                      <AgentAvatar
+                        provider={pt.provider}
+                        isPersonal
+                        tone={threadAvatarTone(pt)}
+                        size="md"
+                      />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div className="orca-bot-title">{pt.title}</div>
+                        <div className="orca-bot-sub">{statusSub}</div>
+                      </div>
+                      <div style={{ display: "flex", alignItems: "center", gap: 5, flexShrink: 0 }}>
+                        {hasOpenPanes && (
+                          <button
+                            type="button"
+                            className="split-add-btn"
+                            style={{ opacity: undefined }}
+                            title="在右侧分屏打开"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onOpenThread(pt.id, { split: "horizontal" });
+                            }}
+                          >
+                            分屏
+                          </button>
+                        )}
+                        {attn > 0 ? (
+                          <span className="count-pill">{attn}</span>
+                        ) : (
+                          <span className="wt-age">{formatAge(pt.updatedAt)}</span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
               )}
             </div>
           )}

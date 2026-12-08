@@ -41,7 +41,10 @@ export class PilotOrchestrator {
     private broadcast: (msg: WsServerMessage) => void,
   ) {}
 
-  async createThread(req: CreateThreadRequest): Promise<Thread> {
+  async createThread(
+    req: CreateThreadRequest,
+    opts?: { fixedId?: string },
+  ): Promise<Thread> {
     const kind = req.kind ?? "project";
     const resolvedInput = path.resolve(
       kind === "personal" ? req.repoRoot || os.homedir() : req.repoRoot,
@@ -50,9 +53,13 @@ export class PilotOrchestrator {
       throw new Error(`Directory does not exist: ${resolvedInput}`);
     }
 
-    const id = kind === "personal" ? "thr_personal" : `thr_${crypto.randomUUID().slice(0, 10)}`;
-    if (kind === "personal") {
-      const existing = this.db.getThread(id);
+    const id =
+      opts?.fixedId ??
+      (kind === "personal"
+        ? `thr_p_${crypto.randomUUID().slice(0, 8)}`
+        : `thr_${crypto.randomUUID().slice(0, 10)}`);
+    if (opts?.fixedId) {
+      const existing = this.db.getThread(opts.fixedId);
       if (existing) return existing;
     }
 
@@ -81,10 +88,18 @@ export class PilotOrchestrator {
       }
     }
 
+    const existingPersonalCount =
+      kind === "personal"
+        ? this.db.listThreads().filter((t) => t.kind === "personal").length
+        : 0;
     const title =
       req.title?.trim() ||
       (kind === "personal"
-        ? "个人 Agent"
+        ? req.initialPrompt
+          ? req.initialPrompt.trim().slice(0, 40)
+          : existingPersonalCount === 0
+            ? "个人 Agent"
+            : `个人 Agent ${existingPersonalCount + 1}`
         : req.initialPrompt
           ? req.initialPrompt.trim().slice(0, 56)
           : `${req.provider} · ${path.basename(repoRoot)}`);

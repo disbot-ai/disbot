@@ -167,21 +167,30 @@ export async function startPilotDaemon(opts: DaemonOptions = {}) {
         }
 
         if (req.method === "POST" && url.pathname === "/api/personal-agent") {
-          const body = await readJsonBody<{ provider?: "claude" | "codex" | "antigravity" | "deepseek" }>(req);
-          const existing = db.getThread("thr_personal");
-          if (existing) return sendJson(res, 200, { thread: existing });
+          const body = await readJsonBody<{
+            provider?: "claude" | "codex" | "antigravity" | "deepseek";
+            createNew?: boolean;
+            title?: string;
+          }>(req);
+          if (!body.createNew) {
+            const existing = db.getThread("thr_personal");
+            if (existing) return sendJson(res, 200, { thread: existing });
+          }
           const detected = await adapters.detectAll();
           const chosen =
             body.provider ??
             detected.find((p) => p.installed)?.id ??
             "claude";
-          const thread = await orchestrator.createThread({
-            kind: "personal",
-            title: "个人 Agent",
-            provider: chosen,
-            repoRoot: os.homedir(),
-            createWorktree: false,
-          });
+          const thread = await orchestrator.createThread(
+            {
+              kind: "personal",
+              title: body.title,
+              provider: chosen,
+              repoRoot: os.homedir(),
+              createWorktree: false,
+            },
+            body.createNew ? undefined : { fixedId: "thr_personal" },
+          );
           return sendJson(res, 201, { thread });
         }
 
