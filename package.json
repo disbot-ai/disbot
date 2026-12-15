@@ -10,6 +10,7 @@
     "dev:web": "pnpm --filter @pilot/web dev",
     "dev:desktop": "pnpm --filter @pilot/desktop dev",
     "desktop": "pnpm build && pnpm --filter @pilot/desktop start",
+    "package:mac": "pnpm build && pnpm --filter @pilot/desktop package",
     "build": "pnpm -r build",
     "typecheck": "pnpm --filter @pilot/contracts build && pnpm -r typecheck",
     "test": "pnpm --filter @pilot/daemon test"

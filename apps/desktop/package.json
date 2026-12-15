@@ -3,12 +3,16 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "description": "Disbot — Local-first Multi-Agent Workbench & Zero-Dev-Mode Mac ↔ iPhone Cross-Screen Control",
+  "author": "Disbot Contributors",
   "main": "dist/main.js",
   "scripts": {
     "build": "tsc -p tsconfig.json && node -e \"import('node:fs').then(fs=>fs.copyFileSync('src/preload.cjs','dist/preload.cjs'))\"",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "start": "pnpm build && electron .",
-    "dev": "pnpm build && electron ."
+    "dev": "pnpm build && electron .",
+    "stage:resources": "node scripts/stage-resources.mjs",
+    "package": "pnpm build && node scripts/stage-resources.mjs && electron-builder --mac --arm64"
   },
   "dependencies": {
     "@pilot/contracts": "workspace:*"
@@ -16,6 +20,59 @@
   "devDependencies": {
     "@types/node": "^22.13.10",
     "electron": "^35.2.0",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
     "typescript": "^5.8.2"
+  },
+  "build": {
+    "appId": "ai.disbot.desktop",
+    "productName": "Disbot",
+    "directories": {
+      "output": "../../release",
+      "buildResources": "assets"
+    },
+    "files": [
+      "dist/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "staged-resources/daemon",
+        "to": "daemon"
+      },
+      {
+        "from": "staged-resources/web",
+        "to": "web"
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "icon": "assets/icon.icns",
+      "identity": null,
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "artifactName": "${productName}-${version}-${arch}.${ext}",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "extendInfo": {
+        "NSBluetoothAlwaysUsageDescription": "Disbot uses Bluetooth Low Energy HID to control your paired iPhone wirelessly without Developer Mode.",
+        "NSLocalNetworkUsageDescription": "Disbot discovers and connects to Disbot on your iPhone over local Wi-Fi for live screen streaming.",
+        "NSBonjourServices": [
+          "_disbot._tcp"
+        ]
+      }
+    }
   }
 }

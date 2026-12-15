@@ -8,7 +8,7 @@ import type {
   SurfacePointerEvent,
   SurfaceTerminalChunk,
 } from "./surface.js";
-import type { ApprovalRequest, Thread, WorkspaceDiff } from "./thread.js";
+import type { ApprovalRequest, QueuedMessage, Thread, WorkspaceDiff } from "./thread.js";
 
 export type WsServerMessage =
   | {
@@ -59,6 +59,22 @@ export type WsServerMessage =
   | {
       type: "surface.terminal_data";
       chunk: SurfaceTerminalChunk;
+    }
+  | {
+      type: "thread.queue_updated";
+      threadId: string;
+      queue: QueuedMessage[];
+    }
+  | {
+      type: "pty.output";
+      threadId: string;
+      data: string;
+      running: boolean;
+    }
+  | {
+      type: "pty.exit";
+      threadId: string;
+      exitCode: number | null;
     };
 
 export type WsClientMessage =
@@ -95,4 +111,25 @@ export type WsClientMessage =
       type: "surface.action";
       bindingId: string;
       action: SurfaceDeviceAction;
+    }
+  | {
+      type: "pty.open";
+      threadId: string;
+      cols?: number;
+      rows?: number;
+    }
+  | {
+      type: "pty.input";
+      threadId: string;
+      data: string;
+    }
+  | {
+      type: "pty.resize";
+      threadId: string;
+      cols: number;
+      rows: number;
+    }
+  | {
+      type: "pty.kill";
+      threadId: string;
     };

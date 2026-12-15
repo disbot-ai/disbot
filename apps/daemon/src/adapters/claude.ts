@@ -1,20 +1,26 @@
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { execFile, spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import crypto from "node:crypto";
 import readline from "node:readline";
+import { promisify } from "node:util";
 import type {
   AgentStartOptions,
   ApprovalDecision,
   CanonicalEvent,
   ModelOption,
+  ProviderAuthStatus,
   ProviderStatus,
 } from "@pilot/contracts";
+
+const execFileAsync = promisify(execFile);
 import {
+  killProcessTree,
   readCliVersion,
   whichBinary,
   type AgentAdapter,
   type AgentSession,
   type PromptTurnOptions,
 } from "./base.js";
+import { extractToolMediaFromValue, loadPromptAttachmentData } from "../media.js";
 
 const CLAUDE_MODELS: ModelOption[] = [
   {
@@ -56,9 +62,39 @@ interface PendingControlRequest {
 export class ClaudeCodeAdapter implements AgentAdapter {
   readonly id = "claude" as const;
 
+  private async probeClaudeAuth(binaryPath: string): Promise<{
+    authStatus: ProviderAuthStatus;
+    accountLabel: string | null;
+  }> {
+    try {
+      const { stdout } = await execFileAsync(binaryPath, ["auth", "status"], {
+        timeout: 4000,
+      });
+      const parsed = JSON.parse(stdout.trim()) as {
+        loggedIn?: boolean;
+        email?: string;
+        subscriptionType?: string;
+        authMethod?: string;
+      };
+      if (parsed.loggedIn) {
+        const label =
+          [parsed.email, parsed.subscriptionType].filter(Boolean).join(" · ") ||
+          parsed.authMethod ||
+          "已登录";
+        return { authStatus: "authenticated", accountLabel: label };
+      }
+      return { authStatus: "needs_login", accountLabel: null };
+    } catch {
+      return { authStatus: "unknown", accountLabel: null };
+    }
+  }
+
   async detect(): Promise<ProviderStatus> {
     const binaryPath = await whichBinary("claude");
     const version = binaryPath ? await readCliVersion(binaryPath) : null;
+    const auth = binaryPath
+      ? await this.probeClaudeAuth(binaryPath)
+      : { authStatus: "needs_login" as const, accountLabel: null };
     return {
       id: "claude",
       label: "Claude Code",
@@ -68,6 +104,9 @@ export class ClaudeCodeAdapter implements AgentAdapter {
       version,
       installHint: "Install Claude Code CLI: curl -fsSL https://claude.ai/install.sh | bash",
       supportsCustomApi: true,
+      authStatus: auth.authStatus,
+      accountLabel: auth.accountLabel,
+      reuseSource: "~/.claude",
       models: CLAUDE_MODELS,
       defaultModel: "default",
     };
@@ -92,7 +131,26 @@ export class ClaudeCodeAdapter implements AgentAdapter {
       "--include-partial-messages",
       "--permission-prompts",
       "host",
+      // Never attach to external Chrome extension inside Disbot; keep all other user ~/.claude MCPs intact
+      "--no-chrome",
     ];
+
+    if (opts.surfaceMcpUrl) {
+      // Additive per-process MCP merge (no --strict-mcp-config): preserves 100% of user's own MCP servers
+      args.push(
+        "--mcp-config",
+        JSON.stringify({
+          mcpServers: {
+            "disbot-browser": {
+              type: "http",
+              url: opts.surfaceMcpUrl,
+            },
+          },
+        }),
+        "--append-system-prompt",
+        "Disbot local surfaces: Ordinary coding/chat needs no browser, desktop GUI, or phone; never open them unasked. For websites, never use external Chrome/Playwright/ego-browser — load `disbot-browser` MCP browser tools on demand via ToolSearch (`browser_open`, `surface_snapshot`, `browser_screenshot`, `surface_click`, `surface_type`, `browser_scroll`). For native macOS desktop apps (Notes, Finder, WeChat, Settings, etc.), load `disbot-browser` CUA tools on demand (`cua_list_windows`, `cua_launch_app`, `cua_window_state`, `cua_act`) and act in the background via AX element_tokens without stealing focus. For iPhone / 手机 tasks, NEVER use external `iphone-use` CLI/skill or probe `:44321`/`:8100` — call `disbot-browser` phone tools (`phone_launch_app`, `phone_act`, `phone_screenshot`, `phone_elements`) directly without reading `SKILL.md` or checking `phone_status` first; both `phone_launch_app` and `phone_act` automatically return the updated `#1..#N` clickable button list, so chain `phone_act(action='tap', element=<id>)` or `targetText` directly! Call `surface_handoff` for login, 2FA, CAPTCHA, or payment.",
+      );
+    }
 
     if (opts.resumeSessionId) {
       args.push("--resume", opts.resumeSessionId);
@@ -110,7 +168,11 @@ export class ClaudeCodeAdapter implements AgentAdapter {
       );
     }
 
-    const env: NodeJS.ProcessEnv = { ...process.env };
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      // Native ToolSearch defers MCP tool schemas until actually needed (~0 idle token overhead)
+      ENABLE_TOOL_SEARCH: process.env.ENABLE_TOOL_SEARCH || "true",
+    };
     // Per-thread env isolation: never mutates user global ~/.claude/settings.json
     if (opts.customApi?.baseUrl) env.ANTHROPIC_BASE_URL = opts.customApi.baseUrl;
     if (opts.customApi?.apiKey) env.ANTHROPIC_AUTH_TOKEN = opts.customApi.apiKey;
@@ -119,16 +181,20 @@ export class ClaudeCodeAdapter implements AgentAdapter {
     const child: ChildProcessWithoutNullStreams = spawn(binaryPath, args, {
       cwd: opts.cwd,
       env,
+      detached: process.platform !== "win32",
       stdio: ["pipe", "pipe", "pipe"],
     });
 
     let activeTurnId = "";
     let turnCompleted = false;
+    let turnAborted = false;
     const pendingControls = new Map<string, PendingControlRequest>();
+    const openToolIds = new Set<string>();
     let stderrBuf = "";
 
     const rl = readline.createInterface({ input: child.stdout });
     rl.on("line", (line) => {
+      if (turnAborted) return;
       const trimmed = line.trim();
       if (!trimmed) return;
       let msg: Record<string, unknown>;
@@ -167,10 +233,12 @@ export class ClaudeCodeAdapter implements AgentAdapter {
         const message = msg.message as { content?: Array<Record<string, unknown>> };
         for (const block of message.content ?? []) {
           if (block.type === "tool_use") {
+            const toolId = String(block.id ?? crypto.randomUUID());
+            openToolIds.add(toolId);
             emit({
               type: "tool.started",
               turnId: activeTurnId,
-              toolId: String(block.id ?? crypto.randomUUID()),
+              toolId,
               name: String(block.name ?? "tool"),
               inputSummary: JSON.stringify(block.input ?? {}).slice(0, 320),
             });
@@ -183,16 +251,21 @@ export class ClaudeCodeAdapter implements AgentAdapter {
         const message = msg.message as { content?: Array<Record<string, unknown>> };
         for (const block of message.content ?? []) {
           if (block.type === "tool_result") {
+            const toolId = String(block.tool_use_id ?? "");
+            if (toolId) openToolIds.delete(toolId);
+            const extracted = extractToolMediaFromValue(block.content, "Tool image", "claude");
             const contentText =
-              typeof block.content === "string"
+              extracted.sanitizedText ||
+              (typeof block.content === "string"
                 ? block.content
-                : JSON.stringify(block.content ?? "");
+                : JSON.stringify(block.content ?? ""));
             emit({
               type: "tool.completed",
               turnId: activeTurnId,
-              toolId: String(block.tool_use_id ?? ""),
+              toolId,
               ok: !block.is_error,
               outputSummary: contentText.slice(0, 400),
+              ...(extracted.media.length > 0 ? { media: extracted.media } : {}),
             });
           }
         }
@@ -256,31 +329,72 @@ export class ClaudeCodeAdapter implements AgentAdapter {
     });
 
     child.on("exit", (code, signal) => {
-      if (activeTurnId && !turnCompleted) {
+      if (activeTurnId && !turnCompleted && !turnAborted) {
+        turnCompleted = true;
+        for (const toolId of openToolIds) {
+          emit({
+            type: "tool.completed",
+            turnId: activeTurnId,
+            toolId,
+            ok: false,
+            outputSummary: `Agent 进程意外退出 (code=${code}, signal=${signal})`,
+          });
+        }
+        openToolIds.clear();
         emit({
           type: "turn.failed",
           turnId: activeTurnId,
-          error: `Claude exited unexpectedly (code=${code}, signal=${signal})${stderrBuf ? `: ${stderrBuf.slice(-300)}` : ""}`,
+          error: `Claude 进程意外退出 (code=${code}, signal=${signal})${stderrBuf ? `: ${stderrBuf.slice(-300)}` : ""}`,
         });
       }
     });
 
     return {
       provider: "claude",
-      async sendPrompt(prompt: string, turnId: string, _turnOpts?: PromptTurnOptions) {
+      isAlive() {
+        return !turnAborted && !child.killed && child.exitCode === null;
+      },
+      async sendPrompt(prompt: string, turnId: string, turnOpts?: PromptTurnOptions) {
         activeTurnId = turnId;
         turnCompleted = false;
+        turnAborted = false;
+        openToolIds.clear();
+        const contentBlocks: Array<Record<string, unknown>> = [];
+        for (const att of turnOpts?.attachments ?? []) {
+          const loaded = loadPromptAttachmentData(att);
+          if (loaded) {
+            contentBlocks.push({
+              type: "image",
+              source: {
+                type: "base64",
+                media_type: loaded.mimeType,
+                data: loaded.dataBase64,
+              },
+            });
+          }
+        }
+        contentBlocks.push({
+          type: "text",
+          text: prompt.trim() ? prompt : "请查看附件图片。",
+        });
         const payload = {
           type: "user",
           message: {
             role: "user",
-            content: [{ type: "text", text: prompt }],
+            content: contentBlocks,
           },
         };
         child.stdin.write(JSON.stringify(payload) + "\n");
       },
       async interrupt() {
-        child.kill("SIGINT");
+        turnAborted = true;
+        pendingControls.clear();
+        rl.close();
+        killProcessTree(child.pid, 150);
+        if (activeTurnId && !turnCompleted) {
+          turnCompleted = true;
+          emit({ type: "turn.completed", turnId: activeTurnId, summary: "已中止" });
+        }
       },
       async resolveApproval(approvalId: string, decision: ApprovalDecision) {
         const pending = pendingControls.get(approvalId);
@@ -301,10 +415,9 @@ export class ClaudeCodeAdapter implements AgentAdapter {
         emit({ type: "approval.resolved", approvalId, decision });
       },
       async dispose() {
+        turnAborted = true;
         rl.close();
-        if (!child.killed) {
-          child.kill("SIGTERM");
-        }
+        killProcessTree(child.pid, 150);
       },
     };
   }

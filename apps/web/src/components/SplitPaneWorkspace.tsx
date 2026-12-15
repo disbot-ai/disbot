@@ -1,11 +1,14 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type {
   ApprovalDecision,
   ApprovalRequest,
   EffortLevel,
   InlineReviewComment,
+  PermissionMode,
+  PromptAttachment,
   ProviderId,
   ProviderStatus,
+  QueuedMessage,
   StoredEvent,
   SurfaceBinding,
   SurfaceDeviceAction,
@@ -24,11 +27,13 @@ import {
   ExternalLinkIcon,
   GitDiffIcon,
   GlobeIcon,
+  InboxIcon,
   MaximizeIcon,
   MinusIcon,
   MonitorIcon,
   PipFloatIcon,
   PlusIcon,
+  RefreshIcon,
   SidebarLeftIcon,
   SidebarRightIcon,
   SplitHorizontalIcon,
@@ -62,6 +67,10 @@ function renderTabIcon(tab: TabItem, threadsById: Map<string, Thread>) {
       kind={binding?.kind ?? "browser"}
       tone={binding?.controlOwner === "human" ? "attention" : "active"}
       size="sm"
+      targetId={binding?.targetId}
+      title={binding?.title}
+      hostLabel={binding?.hostLabel}
+      currentUrl={binding?.currentUrl}
     />
   );
 }
@@ -82,6 +91,8 @@ export interface SplitPaneWorkspaceProps {
   sidebarCollapsed: boolean;
   rightDrawerOpen: boolean;
   inboxCount: number;
+  inboxPulseTick?: number;
+  latestApprovalId?: string | null;
   threadsById: Map<string, Thread>;
   eventsByThread: Record<string, StoredEvent[]>;
   approvals: ApprovalRequest[];
@@ -89,7 +100,10 @@ export interface SplitPaneWorkspaceProps {
   providers: ProviderStatus[];
   framesByBinding: Record<string, SurfaceFrame>;
   terminalByBinding: Record<string, string>;
+  ptyStateByThread: Record<string, { output: string; running: boolean; exitCode: number | null }>;
   surfaceStateByBinding: Record<string, SurfaceViewState>;
+  cuaWorkbenchOpenByThread: Record<string, boolean>;
+  cuaWorkbenchTargetByThread: Record<string, string | null>;
   webAttachingByThread: Record<string, boolean>;
   onFocusLeaf: (leafId: string) => void;
   onSelectTab: (leafId: string, tabId: string) => void;
@@ -103,6 +117,10 @@ export interface SplitPaneWorkspaceProps {
   onOpenDiffInDrawer: (threadId: string) => void;
   onClickWeb: (thread: Thread, leafId: string) => void;
   onClickSoftware: (thread: Thread, leafId: string) => void;
+  onCloseCuaWorkbench: (threadId: string) => void;
+  onExpandCuaTarget: (thread: Thread, targetId: string, leafId: string) => Promise<void>;
+  onFullscreenCuaTarget: (thread: Thread, targetId: string) => Promise<void>;
+  onOpenCuaTerminal: (thread: Thread, leafId: string) => Promise<void>;
   onExpandSurface: (threadId: string, bindingId: string, leafId: string) => void;
   onFullscreenSurface: (threadId: string, bindingId: string) => void;
   onShrinkSurfaceToPopover: (bindingId: string) => void;
@@ -111,8 +129,20 @@ export interface SplitPaneWorkspaceProps {
   onSendMessage: (
     threadId: string,
     prompt: string,
-    opts?: { model?: string; effort?: EffortLevel },
+    opts?: {
+      model?: string;
+      effort?: EffortLevel;
+      permissionMode?: PermissionMode;
+      attachments?: PromptAttachment[];
+    },
   ) => Promise<void>;
+  onSteerQueuedMessage: (threadId: string, msgId: string) => Promise<void>;
+  onDeleteQueuedMessage: (threadId: string, msgId: string) => Promise<QueuedMessage | undefined>;
+  onPtyOpen: (threadId: string, cols: number, rows: number) => void;
+  onPtyInput: (threadId: string, data: string) => void;
+  onPtyResize: (threadId: string, cols: number, rows: number) => void;
+  onPtyKill: (threadId: string) => void;
+  onPtyClearOutput: (threadId: string) => void;
   onInterrupt: (threadId: string) => Promise<void>;
   onResolveApproval: (id: string, decision: ApprovalDecision) => Promise<void>;
   onRefreshDiff: (threadId: string) => Promise<void>;
@@ -213,6 +243,8 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
     sidebarCollapsed,
     rightDrawerOpen,
     inboxCount,
+    inboxPulseTick = 0,
+    latestApprovalId = null,
     threadsById,
     eventsByThread,
     approvals,
@@ -221,11 +253,21 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
     framesByBinding,
     terminalByBinding,
     surfaceStateByBinding,
+    cuaWorkbenchOpenByThread,
+    cuaWorkbenchTargetByThread,
     webAttachingByThread,
   } = props;
 
   const paneRef = useRef<HTMLElement>(null);
   const [dropZone, setDropZone] = useState<DropZone | null>(null);
+  const [inboxPulsing, setInboxPulsing] = useState(false);
+
+  useEffect(() => {
+    if (inboxPulseTick <= 0) return;
+    setInboxPulsing(true);
+    const timer = window.setTimeout(() => setInboxPulsing(false), 1800);
+    return () => window.clearTimeout(timer);
+  }, [inboxPulseTick]);
 
   const activeTab = leaf.tabs.find((t) => t.id === leaf.activeTabId) ?? leaf.tabs[0] ?? null;
   const activeThread = activeTab ? threadsById.get(activeTab.threadId) : undefined;
@@ -240,10 +282,11 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
     const leafApprovalCount = activeThread
       ? approvals.filter((a) => a.threadId === activeThread.id && a.status === "pending").length
       : 0;
+    const isRailRunning = activeThread?.status === "running";
     return (
       <div
-        className="chat-rail"
-        style={{ width: "100%", minWidth: 52 }}
+        className={`chat-rail ${isRailRunning ? "ai-running" : ""}`}
+        style={{ width: "100%", minWidth: 52, position: "relative" }}
         onClick={() => props.onToggleLeafCollapse(leaf.id)}
         title={`点击展开：${label}`}
       >
@@ -287,9 +330,10 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
   const webVisible = browserSurfaces.some(
     (s) => (surfaceStateByBinding[s.bindingId] ?? "hidden") !== "hidden",
   );
-  const appVisible = appSurfaces.some(
-    (s) => (surfaceStateByBinding[s.bindingId] ?? "hidden") !== "hidden",
-  );
+  const cuaWorkbenchOpen = Boolean(activeThread && cuaWorkbenchOpenByThread[activeThread.id]);
+  const appVisible =
+    cuaWorkbenchOpen ||
+    appSurfaces.some((s) => (surfaceStateByBinding[s.bindingId] ?? "hidden") !== "hidden");
   const webAiLive = browserSurfaces.some((s) => s.controlOwner === "agent");
   const appAiLive = appSurfaces.some((s) => s.controlOwner === "agent");
   const hasDiff = Boolean(activeDiff && activeDiff.files.length > 0);
@@ -397,10 +441,10 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
                 type="button"
                 className={`surface-chip ${appVisible ? "active" : ""}`}
                 onClick={() => props.onClickSoftware(activeThread, leaf.id)}
-                title="CUA 桌面软件 / 终端 SSH / 远程桌面 / 手机（浮窗 ↔ 分屏展开 ↔ 全屏 ↔ 隐藏）"
+                title="CUA 本机应用列表与单窗镜像预览（左列表切换，单击镜像直达原生窗口）"
               >
                 <MonitorIcon size={14} />
-                <span>CUA{appSurfaces.length > 1 ? ` · ${appSurfaces.length}` : ""}</span>
+                <span>CUA</span>
                 {appAiLive && <span className="surface-chip-live-dot" aria-hidden="true" />}
               </button>
 
@@ -458,17 +502,33 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
                 <span>全屏展开</span>
               </button>
 
-              {(activeBinding.kind === "browser" || activeBinding.kind === "desktop") && (
+              {activeBinding.kind === "desktop" && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() =>
+                    props.onSurfaceAction(activeBinding.bindingId, { type: "reload" })
+                  }
+                  title="手动刷新一次单窗口快照"
+                >
+                  <RefreshIcon size={13} />
+                  <span>刷新快照</span>
+                </button>
+              )}
+
+              {(activeBinding.kind === "desktop" ||
+                (activeBinding.kind === "browser" &&
+                  activeBinding.adapterId !== "electron-webview")) && (
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"
                   onClick={() =>
                     props.onSurfaceAction(activeBinding.bindingId, { type: "focus_native" })
                   }
-                  title="切到本机原生窗口"
+                  title="把系统中的真实 App 窗口切到最前"
                 >
                   <ExternalLinkIcon size={13} />
-                  <span>原生</span>
+                  <span>切到原生窗口</span>
                 </button>
               )}
 
@@ -494,30 +554,35 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
             </>
           )}
 
-          {showDrawerExpand && (
-            <button
-              type="button"
-              className="icon-btn"
-              style={{ position: "relative" }}
-              onClick={props.onToggleRightDrawer}
-              title="展开右侧 Inbox / Diff 面板"
-            >
-              <SidebarRightIcon size={16} />
-              {inboxCount > 0 && (
-                <span
-                  style={{
-                    position: "absolute",
-                    top: 3,
-                    right: 3,
-                    width: 6,
-                    height: 6,
-                    borderRadius: 2,
-                    background: "var(--attention)",
-                  }}
-                />
-              )}
-            </button>
-          )}
+          {showDrawerExpand &&
+            (inboxCount > 0 ? (
+              <button
+                type="button"
+                className={`drawer-inbox-trigger ${inboxPulsing ? "is-pulsing" : ""}`}
+                onClick={props.onToggleRightDrawer}
+                title="查看待处理权限与 Inbox"
+              >
+                <span className="inbox-trigger-dot" aria-hidden="true" />
+                <span className={`inbox-icon-wrap ${inboxPulsing ? "is-nudging" : ""}`}>
+                  <InboxIcon size={14} />
+                </span>
+                <span>Inbox</span>
+                <span className={`count-pill count-pill-attention ${inboxPulsing ? "badge-pop" : ""}`}>
+                  {inboxCount}
+                  <span className="badge-ping-ring" aria-hidden="true" />
+                </span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="icon-btn"
+                style={{ position: "relative" }}
+                onClick={props.onToggleRightDrawer}
+                title="展开右侧 Inbox / Diff 面板"
+              >
+                <SidebarRightIcon size={16} />
+              </button>
+            ))}
         </div>
       </header>
 
@@ -529,13 +594,43 @@ function LeafPaneView(props: SplitPaneWorkspaceProps & { leaf: LeafPane }) {
             approvals={approvals.filter(
               (a) => a.threadId === activeThread.id && a.status === "pending",
             )}
+            latestApprovalId={latestApprovalId}
+            isFocused={isFocused}
             providers={providers}
             framesByBinding={framesByBinding}
             terminalByBinding={terminalByBinding}
+            ptyState={
+              props.ptyStateByThread[activeThread.id] ?? {
+                output: "",
+                running: false,
+                exitCode: null,
+              }
+            }
             surfaceStateByBinding={surfaceStateByBinding}
+            cuaWorkbenchOpen={cuaWorkbenchOpen}
+            cuaWorkbenchTargetId={cuaWorkbenchTargetByThread[activeThread.id] ?? null}
+            onCloseCuaWorkbench={() => props.onCloseCuaWorkbench(activeThread.id)}
+            onExpandCuaTarget={(targetId) =>
+              props.onExpandCuaTarget(activeThread, targetId, leaf.id)
+            }
+            onFullscreenCuaTarget={(targetId) =>
+              props.onFullscreenCuaTarget(activeThread, targetId)
+            }
+            onOpenCuaTerminal={() => props.onOpenCuaTerminal(activeThread, leaf.id)}
             onSendMessage={(p, opts) => props.onSendMessage(activeThread.id, p, opts)}
+            onSteerQueuedMessage={(msgId) => props.onSteerQueuedMessage(activeThread.id, msgId)}
+            onDeleteQueuedMessage={(msgId) => props.onDeleteQueuedMessage(activeThread.id, msgId)}
+            onRefreshDiff={() => props.onRefreshDiff(activeThread.id)}
+            onPtyOpen={(cols, rows) => props.onPtyOpen(activeThread.id, cols, rows)}
+            onPtyInput={(data) => props.onPtyInput(activeThread.id, data)}
+            onPtyResize={(cols, rows) => props.onPtyResize(activeThread.id, cols, rows)}
+            onPtyKill={() => props.onPtyKill(activeThread.id)}
+            onPtyClearOutput={() => props.onPtyClearOutput(activeThread.id)}
             onInterrupt={() => props.onInterrupt(activeThread.id)}
             onResolveApproval={props.onResolveApproval}
+            onToggleWeb={() => props.onClickWeb(activeThread, leaf.id)}
+            onOpenDiff={() => props.onOpenDiffInDrawer(activeThread.id)}
+            onOpenNew={() => props.onOpenNewInLeaf(leaf.id)}
             onExpandSurface={(bindingId) =>
               props.onExpandSurface(activeThread.id, bindingId, leaf.id)
             }

@@ -12,14 +12,14 @@ import type { SurfaceAdapter, SurfaceCallbacks, SurfaceSession } from "./base.js
 const KERNEL_PORT = Number(process.env.DISBOT_KERNEL_PORT ?? 4311);
 const KERNEL_BASE = `http://127.0.0.1:${KERNEL_PORT}`;
 
-async function kernelFetch<T>(path: string, init?: RequestInit): Promise<T> {
+async function kernelFetch<T>(path: string, init?: RequestInit, timeoutMs = 12_000): Promise<T> {
   const res = await fetch(`${KERNEL_BASE}${path}`, {
     ...init,
     headers: {
       "content-type": "application/json",
       ...(init?.headers ?? {}),
     },
-    signal: AbortSignal.timeout(8000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   const text = await res.text();
   if (!res.ok) {
@@ -108,6 +108,7 @@ class ElectronWebViewSession implements SurfaceSession {
           method: "POST",
           body: JSON.stringify({ url: action.url }),
         },
+        25_000,
       );
       this.callbacks.onBindingUpdate({
         currentUrl: res.state?.url || action.url,
@@ -147,6 +148,15 @@ class ElectronWebViewSession implements SurfaceSession {
       { method: "POST" },
     );
     return res.snapshot;
+  }
+
+  async screenshot(): Promise<{ mimeType: string; dataBase64: string }> {
+    const res = await kernelFetch<{
+      screenshot: { mimeType: string; dataBase64: string };
+    }>(`/kernel/views/${encodeURIComponent(this.bindingId)}/screenshot`, {
+      method: "POST",
+    });
+    return res.screenshot;
   }
 
   async detach(): Promise<void> {

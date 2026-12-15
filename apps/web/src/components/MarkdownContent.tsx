@@ -1,5 +1,93 @@
-import { memo, useState, type ReactNode } from "react";
-import { CheckIcon } from "./Icons.js";
+import { memo, useEffect, useState, type ReactNode } from "react";
+import { CheckIcon, CloseIcon } from "./Icons.js";
+
+export interface LightboxImageItem {
+  url: string;
+  alt?: string;
+  subtitle?: string;
+}
+
+const IMAGE_EXT_RE = /\.(?:jpe?g|png|webp|gif)(?:[?#].*)?$/i;
+
+export function resolveMediaUrl(rawUrl: string): string | null {
+  const cleaned = rawUrl.trim().replace(/^["'<]+|["'>]+$/g, "");
+  if (!cleaned) return null;
+  if (cleaned.startsWith("/api/media?")) return cleaned;
+  if (cleaned.startsWith("data:image/")) return cleaned;
+  if (cleaned.startsWith("https://") || cleaned.startsWith("http://")) return cleaned;
+  if (cleaned.startsWith("file:///")) {
+    let absPath = cleaned.slice("file://".length);
+    try {
+      absPath = decodeURIComponent(absPath);
+    } catch {
+      // keep raw path if malformed escape
+    }
+    if (!IMAGE_EXT_RE.test(absPath)) return null;
+    return `/api/media?path=${encodeURIComponent(absPath)}`;
+  }
+  if (cleaned.startsWith("/") && IMAGE_EXT_RE.test(cleaned)) {
+    return `/api/media?path=${encodeURIComponent(cleaned)}`;
+  }
+  return null;
+}
+
+export function MediaLightboxModal({
+  item,
+  onClose,
+}: {
+  item: LightboxImageItem | null;
+  onClose: () => void;
+}) {
+  useEffect(() => {
+    if (!item) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [item, onClose]);
+
+  if (!item) return null;
+
+  return (
+    <div
+      className="media-lightbox-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={item.alt || "图片预览"}
+      onClick={onClose}
+    >
+      <div className="media-lightbox-dialog" onClick={(e) => e.stopPropagation()}>
+        <div className="media-lightbox-head">
+          <div className="media-lightbox-meta">
+            <span className="media-lightbox-title">{item.alt || "画面预览"}</span>
+            {item.subtitle && <span className="media-lightbox-sub">{item.subtitle}</span>}
+          </div>
+          <button
+            type="button"
+            className="media-lightbox-close"
+            onClick={onClose}
+            aria-label="关闭预览"
+            title="关闭预览 (Esc)"
+          >
+            <CloseIcon size={14} />
+          </button>
+        </div>
+        <div className="media-lightbox-stage">
+          <img
+            className="media-lightbox-img"
+            src={item.url}
+            alt={item.alt || "画面预览"}
+            draggable={false}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
 
 /* ============================================================================
  * Streaming-Safe & CJK-Friendly Markdown Renderer
@@ -99,7 +187,7 @@ function parseBlocks(markdown: string): MdBlock[] {
       continue;
     }
 
-    // 4. Blockquote
+    // 4. Blockquote / GitHub-Intent Alert Callout (> [!NOTE], > [!TIP], > [!IMPORTANT], > [!WARNING], > [!CAUTION])
     if (/^>\s?/.test(trimmed)) {
       const qLines: string[] = [];
       while (i < lines.length && /^>\s?/.test(lines[i]!.trim())) {
@@ -236,9 +324,14 @@ function parseBlocks(markdown: string): MdBlock[] {
 
 /**
  * CJK-friendly & streaming-safe inline parser:
- * Supports `inline code`, **bold**, *italic*, ~~strike~~, [links](url), and bare URLs.
+ * Supports `inline code`, **bold**, *italic*, ~~strike~~, ![images](url), [links](url), and bare URLs.
  */
-function renderInline(text: string, isStreamingTail: boolean, keyPrefix: string): ReactNode[] {
+function renderInline(
+  text: string,
+  isStreamingTail: boolean,
+  keyPrefix: string,
+  onOpenImage?: (img: LightboxImageItem) => void,
+): ReactNode[] {
   const nodes: ReactNode[] = [];
   let i = 0;
   let buf = "";
@@ -287,7 +380,7 @@ function renderInline(text: string, isStreamingTail: boolean, keyPrefix: string)
         const inner = text.slice(i + 2, close);
         nodes.push(
           <strong key={`${keyPrefix}-b${keyIdx++}`} className="md-strong">
-            {renderInline(inner, false, `${keyPrefix}-b${keyIdx}`)}
+            {renderInline(inner, false, `${keyPrefix}-b${keyIdx}`, onOpenImage)}
           </strong>,
         );
         i = close + 2;
@@ -300,7 +393,7 @@ function renderInline(text: string, isStreamingTail: boolean, keyPrefix: string)
           flushBuf();
           nodes.push(
             <strong key={`${keyPrefix}-b${keyIdx++}`} className="md-strong">
-              {renderInline(rest, true, `${keyPrefix}-bs${keyIdx}`)}
+              {renderInline(rest, true, `${keyPrefix}-bs${keyIdx}`, onOpenImage)}
             </strong>,
           );
           break;
@@ -317,7 +410,7 @@ function renderInline(text: string, isStreamingTail: boolean, keyPrefix: string)
         flushBuf();
         nodes.push(
           <del key={`${keyPrefix}-d${keyIdx++}`} className="md-del">
-            {renderInline(text.slice(i + 2, close), false, `${keyPrefix}-d${keyIdx}`)}
+            {renderInline(text.slice(i + 2, close), false, `${keyPrefix}-d${keyIdx}`, onOpenImage)}
           </del>,
         );
         i = close + 2;
@@ -332,11 +425,36 @@ function renderInline(text: string, isStreamingTail: boolean, keyPrefix: string)
         flushBuf();
         nodes.push(
           <em key={`${keyPrefix}-em${keyIdx++}`} className="md-em">
-            {renderInline(text.slice(i + 1, close), false, `${keyPrefix}-em${keyIdx}`)}
+            {renderInline(text.slice(i + 1, close), false, `${keyPrefix}-em${keyIdx}`, onOpenImage)}
           </em>,
         );
         i = close + 1;
         continue;
+      }
+    }
+
+    // 4.5. Markdown image: ![alt](url)
+    if (ch === "!" && text[i + 1] === "[") {
+      const imgMatch = /^!\[([^\]]*)\]\(([^)\s]+)\)/.exec(text.slice(i));
+      if (imgMatch) {
+        const alt = imgMatch[1]!.trim() || "图片";
+        const resolved = resolveMediaUrl(imgMatch[2]!);
+        if (resolved) {
+          flushBuf();
+          nodes.push(
+            <button
+              key={`${keyPrefix}-img${keyIdx++}`}
+              type="button"
+              className="md-img-btn"
+              onClick={() => onOpenImage?.({ url: resolved, alt })}
+              title="点击放大查看图片"
+            >
+              <img className="md-img" src={resolved} alt={alt} loading="lazy" />
+            </button>,
+          );
+          i += imgMatch[0].length;
+          continue;
+        }
       }
     }
 
@@ -439,6 +557,7 @@ function renderBlock(
   isTailBlock: boolean,
   isStreaming: boolean,
   showCaret: boolean,
+  onOpenImage?: (img: LightboxImageItem) => void,
 ): ReactNode {
   const caret = isTailBlock && isStreaming && showCaret ? (
     <span className="stream-caret" aria-hidden="true" />
@@ -451,7 +570,7 @@ function renderBlock(
   if (block.kind === "heading") {
     const content = (
       <>
-        {renderInline(block.text, isTailBlock && isStreaming, key)}
+        {renderInline(block.text, isTailBlock && isStreaming, key, onOpenImage)}
         {caret}
       </>
     );
@@ -470,9 +589,26 @@ function renderBlock(
   }
 
   if (block.kind === "quote") {
+    const first = block.lines[0]?.trim() ?? "";
+    const alertMatch = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*(.*)$/i.exec(first);
+    if (alertMatch) {
+      const tone = alertMatch[1]!.toLowerCase();
+      const restLines = [alertMatch[2] ?? "", ...block.lines.slice(1)].filter(Boolean);
+      return (
+        <div key={key} className="md-callout" data-tone={tone}>
+          <span className="md-callout-label">{alertMatch[1]!.toUpperCase()}</span>
+          {restLines.length > 0 && (
+            <div>
+              {renderInline(restLines.join("\n"), isTailBlock && isStreaming, key, onOpenImage)}
+              {caret}
+            </div>
+          )}
+        </div>
+      );
+    }
     return (
       <blockquote key={key} className="md-quote">
-        {renderInline(block.lines.join("\n"), isTailBlock && isStreaming, key)}
+        {renderInline(block.lines.join("\n"), isTailBlock && isStreaming, key, onOpenImage)}
         {caret}
       </blockquote>
     );
@@ -485,7 +621,7 @@ function renderBlock(
           <thead>
             <tr>
               {block.headers.map((h, hi) => (
-                <th key={hi}>{renderInline(h, false, `${key}-th${hi}`)}</th>
+                <th key={hi}>{renderInline(h, false, `${key}-th${hi}`, onOpenImage)}</th>
               ))}
             </tr>
           </thead>
@@ -494,7 +630,7 @@ function renderBlock(
               <tr key={ri}>
                 {block.headers.map((_, ci) => (
                   <td key={ci}>
-                    {renderInline(row[ci] ?? "", false, `${key}-td${ri}-${ci}`)}
+                    {renderInline(row[ci] ?? "", false, `${key}-td${ri}-${ci}`, onOpenImage)}
                   </td>
                 ))}
               </tr>
@@ -516,11 +652,26 @@ function renderBlock(
         {block.items.map((item, idx) => {
           const isLastItem = isTailBlock && idx === block.items.length - 1;
           const hasSub = item.subBlocks.length > 0;
+          const taskMatch = !block.ordered ? /^\[( |x|X)\]\s+(.*)$/.exec(item.text) : null;
           return (
-            <li key={idx} className="md-li">
+            <li key={idx} className="md-li" style={taskMatch ? { listStyle: "none", marginLeft: "-1.2em" } : undefined}>
               <div className="md-li-head">
-                {renderInline(item.text, isLastItem && !hasSub && isStreaming, `${key}-li${idx}`)}
-                {isLastItem && !hasSub ? caret : null}
+                {taskMatch ? (
+                  <span className="md-task-row">
+                    <span className={`md-task-box ${taskMatch[1]!.toLowerCase() === "x" ? "checked" : ""}`} aria-hidden="true">
+                      {taskMatch[1]!.toLowerCase() === "x" && <CheckIcon size={10} />}
+                    </span>
+                    <span>
+                      {renderInline(taskMatch[2]!, isLastItem && !hasSub && isStreaming, `${key}-li${idx}`, onOpenImage)}
+                      {isLastItem && !hasSub ? caret : null}
+                    </span>
+                  </span>
+                ) : (
+                  <>
+                    {renderInline(item.text, isLastItem && !hasSub && isStreaming, `${key}-li${idx}`, onOpenImage)}
+                    {isLastItem && !hasSub ? caret : null}
+                  </>
+                )}
               </div>
               {hasSub && (
                 <div className="md-li-sub">
@@ -531,6 +682,7 @@ function renderBlock(
                       isLastItem && si === item.subBlocks.length - 1,
                       isStreaming,
                       showCaret,
+                      onOpenImage,
                     ),
                   )}
                 </div>
@@ -544,7 +696,7 @@ function renderBlock(
 
   return (
     <p key={key} className="md-p">
-      {renderInline(block.text, isTailBlock && isStreaming, key)}
+      {renderInline(block.text, isTailBlock && isStreaming, key, onOpenImage)}
       {caret}
     </p>
   );
@@ -554,11 +706,15 @@ export const MarkdownContent = memo(function MarkdownContent({
   text,
   isStreaming = false,
   showCaret = false,
+  onOpenImage,
 }: {
   text: string;
   isStreaming?: boolean;
   showCaret?: boolean;
+  onOpenImage?: (img: LightboxImageItem) => void;
 }) {
+  const [localLightbox, setLocalLightbox] = useState<LightboxImageItem | null>(null);
+  const handleOpenImage = onOpenImage ?? setLocalLightbox;
   const blocks = parseBlocks(text);
 
   if (blocks.length === 0) {
@@ -568,7 +724,10 @@ export const MarkdownContent = memo(function MarkdownContent({
   return (
     <div className="md-prose">
       {blocks.map((block, idx) =>
-        renderBlock(block, `b-${idx}`, idx === blocks.length - 1, isStreaming, showCaret),
+        renderBlock(block, `b-${idx}`, idx === blocks.length - 1, isStreaming, showCaret, handleOpenImage),
+      )}
+      {!onOpenImage && (
+        <MediaLightboxModal item={localLightbox} onClose={() => setLocalLightbox(null)} />
       )}
     </div>
   );

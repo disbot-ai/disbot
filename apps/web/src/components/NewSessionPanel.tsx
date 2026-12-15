@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type {
   CreateThreadRequest,
   EffortLevel,
+  PermissionMode,
   ProviderId,
   ProviderStatus,
 } from "@pilot/contracts";
@@ -11,9 +12,24 @@ import {
   CloseIcon,
   EffortSelect,
   FolderIcon,
+  HarnessBrandIcon,
   HarnessSelect,
   ModelSelect,
+  PERMISSION_MODE_ORDER,
+  PermissionModeSelect,
 } from "./Icons.js";
+
+function readDefaultPermissionMode(): PermissionMode {
+  try {
+    const saved = window.localStorage.getItem("disbot:perm:default");
+    if (saved === "default" || saved === "acceptEdits" || saved === "plan" || saved === "bypass") {
+      return saved;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return "default";
+}
 
 function repoBaseName(fullPath: string): string {
   const clean = fullPath.trim().replace(/\/+$/, "");
@@ -57,6 +73,7 @@ function IntentPromptHubForm({
   const [model, setModel] = useState("default");
   const [customModel, setCustomModel] = useState("");
   const [effort, setEffort] = useState<EffortLevel>("high");
+  const [permissionMode, setPermissionMode] = useState<PermissionMode>(readDefaultPermissionMode);
   const [repoRoot, setRepoRoot] = useState(presetRepo || defaultCwd);
   const [personalTitle, setPersonalTitle] = useState("");
   const [prompt, setPrompt] = useState("");
@@ -65,6 +82,19 @@ function IntentPromptHubForm({
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const dirPopoverRef = useRef<HTMLDivElement>(null);
+  const promptRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    const onFocusComposer = () => {
+      const ta = promptRef.current;
+      if (!ta) return;
+      ta.focus();
+      const len = ta.value.length;
+      ta.setSelectionRange(len, len);
+    };
+    window.addEventListener("disbot:focus-composer", onFocusComposer);
+    return () => window.removeEventListener("disbot:focus-composer", onFocusComposer);
+  }, []);
 
   useEffect(() => {
     if (presetRepo) setRepoRoot(presetRepo);
@@ -123,6 +153,7 @@ function IntentPromptHubForm({
           provider,
           model: chosenModel,
           effort,
+          permissionMode,
           repoRoot: isPersonal ? "" : repoRoot.trim() || defaultCwd,
           createWorktree: !isPersonal,
           initialPrompt: prompt.trim() || undefined,
@@ -138,19 +169,10 @@ function IntentPromptHubForm({
     }
   };
 
-  const handleGlassMove = (e: React.PointerEvent<HTMLFormElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 100;
-    const y = ((e.clientY - rect.top) / Math.max(1, rect.height)) * 100;
-    e.currentTarget.style.setProperty("--glass-mx", `${x.toFixed(1)}%`);
-    e.currentTarget.style.setProperty("--glass-my", `${y.toFixed(1)}%`);
-  };
-
   const inner = (
     <form
       className={framed ? "prompt-hub-box" : undefined}
       onSubmit={handleSubmit}
-      onPointerMove={framed ? handleGlassMove : undefined}
     >
       {isPersonal && (
         <div className="personal-title-strip">
@@ -164,14 +186,65 @@ function IntentPromptHubForm({
       )}
 
       <textarea
+        ref={promptRef}
         className="prompt-hub-textarea"
         value={prompt}
         onChange={(e) => setPrompt(e.target.value)}
-        placeholder="描述你要交给 Agent 完成的任务（可留空直接进入会话）..."
+        placeholder="描述你要交给 Agent 完成的任务（Enter 开始，Shift+Enter 换行，Shift+Tab 切换权限模式）..."
         onKeyDown={(e) => {
-          if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+          if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+          const mod = e.metaKey || e.ctrlKey;
+          if (e.key === "Tab" && e.shiftKey && !mod && !e.altKey) {
+            e.preventDefault();
+            setPermissionMode((cur) => {
+              const next =
+                PERMISSION_MODE_ORDER[
+                  (PERMISSION_MODE_ORDER.indexOf(cur) + 1) % PERMISSION_MODE_ORDER.length
+                ]!;
+              try {
+                window.localStorage.setItem("disbot:perm:default", next);
+              } catch {
+                // ignore
+              }
+              return next;
+            });
+            return;
+          }
+          if (mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === "e" && efforts.length > 1) {
+            e.preventDefault();
+            setEffort((cur) => efforts[(efforts.findIndex((x) => x === cur) + 1) % efforts.length]!);
+            return;
+          }
+          if (mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === "m" && models.length > 1) {
+            e.preventDefault();
+            setModel((cur) => {
+              const idx = models.findIndex((m) => m.id === cur);
+              return models[(idx + 1) % models.length]!.id;
+            });
+            return;
+          }
+          if (e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") {
+            e.preventDefault();
+            setPrompt("");
+            return;
+          }
+          if (e.key === "Enter" && e.altKey && !mod) {
+            e.preventDefault();
+            const ta = e.currentTarget;
+            const start = ta.selectionStart;
+            const end = ta.selectionEnd;
+            setPrompt(`${prompt.slice(0, start)}\n${prompt.slice(end)}`);
+            window.requestAnimationFrame(() => ta.setSelectionRange(start + 1, start + 1));
+            return;
+          }
+          if (e.key === "Enter" && (!e.shiftKey || mod)) {
             e.preventDefault();
             void handleSubmit(e);
+            return;
+          }
+          if (e.key === "Escape" && onCancel) {
+            e.preventDefault();
+            onCancel();
           }
         }}
       />
@@ -223,6 +296,19 @@ function IntentPromptHubForm({
             options={efforts}
             value={effort}
             onChange={setEffort}
+            menuDirection="down"
+          />
+
+          <PermissionModeSelect
+            value={permissionMode}
+            onChange={(next) => {
+              setPermissionMode(next);
+              try {
+                window.localStorage.setItem("disbot:perm:default", next);
+              } catch {
+                // ignore
+              }
+            }}
             menuDirection="down"
           />
 
@@ -320,9 +406,9 @@ export function NewSessionPanel({
         <div className="prompt-hub-head">
           <div className="prompt-hub-title-row">
             <DisbotLogoMark size={44} />
-            <h1 className="hub-title">新建工作区</h1>
+            <h1 className="hub-title">Disbot</h1>
           </div>
-          <p className="hub-sub">多 Harness 并行调度，自动隔离 Git Worktree，复用本机登录态</p>
+          <p className="hub-sub">原厂复用外框 · 直接驱动本机已装 Agent 与真实登录态浏览器</p>
         </div>
 
         <IntentPromptHubForm
@@ -333,13 +419,51 @@ export function NewSessionPanel({
           onManageAuth={onManageAuth}
           onCreate={onCreate}
         />
+
+        {providers.length > 0 && (
+          <div className="native-reuse-strip" aria-label="本机原厂复用引擎">
+            {providers.map((p) => {
+              const ready = p.installed && p.authStatus !== "needs_login";
+              const sourceText =
+                p.reuseSource ??
+                (p.id === "claude"
+                  ? "~/.claude"
+                  : p.id === "codex"
+                    ? "~/.codex"
+                    : "Keychain");
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  className="native-reuse-chip"
+                  onClick={() => {
+                    if (p.supportsBrowserLogin && onManageAuth) {
+                      onManageAuth(p.id);
+                    }
+                  }}
+                  title={
+                    p.installed
+                      ? `${p.label}${p.accountLabel ? ` · ${p.accountLabel}` : ""} · 复用 ${sourceText}`
+                      : p.installHint
+                  }
+                >
+                  <HarnessBrandIcon provider={p.id} size={14} colored={p.installed} />
+                  <span style={{ fontWeight: 500, color: p.installed ? "var(--text)" : "var(--text-3)" }}>
+                    {p.label}
+                  </span>
+                  <span className="native-reuse-source">{p.installed ? sourceText : "未安装"}</span>
+                  <span className={`native-reuse-dot ${ready ? "ready" : ""}`} aria-hidden="true" />
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
 interface NewSessionModalProps extends NewSessionPanelProps {
-  kind?: "project" | "personal";
   defaultSplitDirection?: "horizontal" | "vertical";
   onClose: () => void;
 }
@@ -347,7 +471,6 @@ interface NewSessionModalProps extends NewSessionPanelProps {
 export function NewSessionModal({
   providers,
   defaultCwd,
-  kind = "project",
   presetRepo,
   defaultSplitDirection,
   onManageAuth,
@@ -362,9 +485,7 @@ export function NewSessionModal({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-head">
-          <span className="modal-title">
-            {kind === "personal" ? "新建个人 Agent" : "新建工作区会话"}
-          </span>
+          <span className="modal-title">新建工作区会话</span>
           <button type="button" className="icon-btn" onClick={onClose} title="关闭">
             <CloseIcon size={15} />
           </button>
@@ -372,7 +493,7 @@ export function NewSessionModal({
         <IntentPromptHubForm
           providers={providers}
           defaultCwd={defaultCwd}
-          kind={kind}
+          kind="project"
           presetRepo={presetRepo}
           defaultSplitDirection={defaultSplitDirection}
           showSplitOption

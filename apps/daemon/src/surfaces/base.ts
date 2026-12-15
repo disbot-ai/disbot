@@ -27,12 +27,13 @@ export interface SurfaceSession {
   resizeTerminal?(cols: number, rows: number): Promise<void>;
   performAction(action: SurfaceDeviceAction): Promise<void>;
   snapshot(): Promise<SurfaceSnapshot>;
+  screenshot?(): Promise<{ mimeType: string; dataBase64: string }>;
   detach(): Promise<void>;
 }
 
 export interface SurfaceAdapter {
   readonly id: string;
   detect(): Promise<SurfaceAdapterInfo>;
-  listTargets(context?: { cwd?: string }): Promise<SurfaceTarget[]>;
+  listTargets(context?: { cwd?: string; forceRefresh?: boolean }): Promise<SurfaceTarget[]>;
   attach(binding: SurfaceBinding, callbacks: SurfaceCallbacks, context?: { cwd?: string }): Promise<SurfaceSession>;
 }

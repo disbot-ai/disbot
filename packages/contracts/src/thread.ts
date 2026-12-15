@@ -1,4 +1,4 @@
-import type { EffortLevel, PermissionMode, ProviderId } from "./agent.js";
+import type { EffortLevel, PermissionMode, PromptAttachment, ProviderId } from "./agent.js";
 import type { SurfaceBinding } from "./surface.js";
 
 export type AttentionBucket =
@@ -27,6 +27,28 @@ export interface WorktreeInfo {
 
 export type ThreadKind = "project" | "personal";
 
+export interface QueuedMessage {
+  id: string;
+  threadId: string;
+  prompt: string;
+  attachments?: PromptAttachment[];
+  model?: string;
+  effort?: EffortLevel;
+  permissionMode?: PermissionMode;
+  createdAt: number;
+}
+
+export interface TurnCheckpoint {
+  turnId: string;
+  threadId: string;
+  beforeSha: string;
+  afterSha?: string | null;
+  filesChanged: number;
+  additions: number;
+  deletions: number;
+  createdAt: number;
+}
+
 export interface Thread {
   id: string;
   kind: ThreadKind;
@@ -46,6 +68,7 @@ export interface Thread {
   createdAt: number;
   updatedAt: number;
   surfaces: SurfaceBinding[];
+  queuedMessages?: QueuedMessage[];
 }
 
 export interface ApprovalRequest {
@@ -117,13 +140,16 @@ export interface CreateThreadRequest {
   baseBranch?: string;
   branchName?: string;
   initialPrompt?: string;
+  attachments?: PromptAttachment[];
 }
 
 export interface SendMessageOptions {
   prompt: string;
+  attachments?: PromptAttachment[];
   model?: string;
   effort?: EffortLevel;
   permissionMode?: PermissionMode;
+  forceSteer?: boolean;
 }
 
 export interface HandoffThreadRequest {

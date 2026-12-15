@@ -133,13 +133,12 @@ test("Pilot daemon boots cleanly with zero telemetry, detects providers & surfac
 
     const boot = await fetch(`http://127.0.0.1:${port}/api/bootstrap`).then((r) => r.json());
     const providerIds = (boot.providers as Array<{ id: string }>).map((p) => p.id);
-    assert.deepEqual(providerIds, ["claude", "codex", "antigravity", "deepseek"]);
+    assert.deepEqual(providerIds, ["claude", "codex", "antigravity"]);
 
     const surfaceKinds = new Set((boot.surfaces as Array<{ kind: string }>).map((s) => s.kind));
     assert.ok(surfaceKinds.has("browser"));
     assert.ok(surfaceKinds.has("terminal"));
     assert.ok(surfaceKinds.has("desktop"));
-    assert.ok(surfaceKinds.has("phone"));
 
     const mcpInit = await fetch(`http://127.0.0.1:${port}/mcp/thr_demo`, {
       method: "POST",
@@ -147,7 +146,21 @@ test("Pilot daemon boots cleanly with zero telemetry, detects providers & surfac
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
     }).then((r) => r.json());
     assert.ok(Array.isArray(mcpInit.result?.tools));
+    assert.ok(mcpInit.result.tools.some((t: { name: string }) => t.name === "browser_open"));
     assert.ok(mcpInit.result.tools.some((t: { name: string }) => t.name === "surface_handoff"));
+
+    const deferredList = await fetch(
+      `http://127.0.0.1:${port}/mcp/thr_demo?exposure=deferred-proxy`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" }),
+      },
+    ).then((r) => r.json());
+    assert.deepEqual(
+      deferredList.result?.tools.map((t: { name: string }) => t.name),
+      ["browser_tool_search", "browser_tool_call"],
+    );
 
     const personal1 = await fetch(`http://127.0.0.1:${port}/api/personal-agent`, {
       method: "POST",

@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -8,6 +8,8 @@ import type {
   ApprovalDecision,
   CanonicalEvent,
   EffortLevel,
+  PermissionMode,
+  PromptAttachment,
   ProviderId,
   ProviderStatus,
 } from "@pilot/contracts";
@@ -24,10 +26,13 @@ const FALLBACK_BIN_DIRS = [
 export interface PromptTurnOptions {
   model?: string;
   effort?: EffortLevel;
+  permissionMode?: PermissionMode;
+  attachments?: PromptAttachment[];
 }
 
 export interface AgentSession {
   readonly provider: ProviderId;
+  isAlive?(): boolean;
   sendPrompt(prompt: string, turnId: string, opts?: PromptTurnOptions): Promise<void>;
   interrupt(): Promise<void>;
   resolveApproval(approvalId: string, decision: ApprovalDecision): Promise<void>;
@@ -79,4 +84,70 @@ export async function readCliVersion(bin: string, args = ["--version"]): Promise
   } catch {
     return null;
   }
+}
+
+function collectDescendantPids(rootPid: number): number[] {
+  if (process.platform === "win32") return [];
+  const found: number[] = [];
+  const queue: number[] = [rootPid];
+  const seen = new Set<number>([rootPid]);
+  while (queue.length > 0) {
+    const cur = queue.shift()!;
+    try {
+      const out = execFileSync("/usr/bin/pgrep", ["-P", String(cur)], {
+        encoding: "utf8",
+        timeout: 400,
+        stdio: ["ignore", "pipe", "ignore"],
+      });
+      for (const line of out.split(/\s+/)) {
+        const pid = Number(line.trim());
+        if (Number.isInteger(pid) && pid > 1 && !seen.has(pid)) {
+          seen.add(pid);
+          found.push(pid);
+          queue.push(pid);
+        }
+      }
+    } catch {
+      // pgrep exits 1 when there are no child processes
+    }
+  }
+  return found;
+}
+
+/**
+ * Kills a spawned agent subprocess AND its entire process group / descendant tree
+ * (e.g. `agy acp --process-per-session` -> `agy acp --worker` + MCP helpers).
+ * Sends SIGTERM immediately, then escalates to SIGKILL after `graceMs` (default 150ms).
+ */
+export function killProcessTree(pid: number | undefined, graceMs = 150): void {
+  if (!pid || pid <= 1) return;
+  const descendants = collectDescendantPids(pid);
+
+  const signalAll = (sig: NodeJS.Signals) => {
+    if (process.platform !== "win32") {
+      try {
+        process.kill(-pid, sig);
+      } catch {
+        // may not be a process group leader
+      }
+    }
+    try {
+      process.kill(pid, sig);
+    } catch {
+      // already exited
+    }
+    for (const childPid of descendants) {
+      try {
+        process.kill(childPid, sig);
+      } catch {
+        // already exited
+      }
+    }
+  };
+
+  signalAll("SIGTERM");
+  const timer = setTimeout(() => {
+    signalAll("SIGKILL");
+  }, Math.max(50, graceMs));
+  timer.unref?.();
 }

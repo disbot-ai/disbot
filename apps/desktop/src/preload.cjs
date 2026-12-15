@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld("disbotDesktop", {
   web: {
     syncBounds: (payload) => ipcRenderer.invoke("disbot:web:syncBounds", payload),
     hide: (bindingId) => ipcRenderer.invoke("disbot:web:hide", bindingId),
+    capturePreview: (bindingId) => ipcRenderer.invoke("disbot:web:capturePreview", bindingId),
     destroy: (bindingId) => ipcRenderer.invoke("disbot:web:destroy", bindingId),
     setOccluded: (occluded) => ipcRenderer.invoke("disbot:web:setOccluded", Boolean(occluded)),
     navigate: (bindingId, url) => ipcRenderer.invoke("disbot:web:navigate", bindingId, url),
@@ -23,6 +24,9 @@ contextBridge.exposeInMainWorld("disbotDesktop", {
     find: (bindingId, text, opts) => ipcRenderer.invoke("disbot:web:find", bindingId, text, opts),
     stopFind: (bindingId) => ipcRenderer.invoke("disbot:web:stopFind", bindingId),
     getState: (bindingId) => ipcRenderer.invoke("disbot:web:getState", bindingId),
+    listImportSources: () => ipcRenderer.invoke("disbot:web:listImportSources"),
+    importCookies: (sourceId, profileId) =>
+      ipcRenderer.invoke("disbot:web:importCookies", sourceId, profileId),
     onState: (listener) => {
       const handler = (_event, state) => listener(state);
       ipcRenderer.on("disbot:web:state", handler);
@@ -38,5 +42,9 @@ contextBridge.exposeInMainWorld("disbotDesktop", {
       ipcRenderer.on("disbot:web:findResult", handler);
       return () => ipcRenderer.removeListener("disbot:web:findResult", handler);
     },
+  },
+  cua: {
+    getWindowSourceId: (windowId) =>
+      ipcRenderer.invoke("disbot:cua:getWindowSourceId", windowId),
   },
 });

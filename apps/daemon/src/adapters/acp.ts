@@ -1,4 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import crypto from "node:crypto";
 import os from "node:os";
 import readline from "node:readline";
 import type {
@@ -14,12 +15,14 @@ import type {
   ProviderStatus,
 } from "@pilot/contracts";
 import {
+  killProcessTree,
   readCliVersion,
   whichBinary,
   type AgentAdapter,
   type AgentSession,
   type PromptTurnOptions,
 } from "./base.js";
+import { extractToolMediaFromValue, loadPromptAttachmentData } from "../media.js";
 
 interface AcpCandidate {
   bin: string;
@@ -30,7 +33,7 @@ interface AcpCandidate {
 }
 
 interface AcpDriverConfig {
-  id: Extract<ProviderId, "antigravity" | "deepseek">;
+  id: Extract<ProviderId, "antigravity">;
   label: string;
   candidates: AcpCandidate[];
   installHint: string;
@@ -195,10 +198,10 @@ function parseModelsFromAcpResult(
  *
  * Drives BOTH:
  * - Google Antigravity (`agy acp --process-per-session`) — reuses native macOS Keychain / Google OAuth
- * - DeepSeek Harness + Generic APIs (`dsh --profile acp`) — MIT open-source harness
+ * - Google Antigravity CLI (`agy acp`) — native Google ACP harness
  */
 export class AcpAdapter implements AgentAdapter {
-  readonly id: Extract<ProviderId, "antigravity" | "deepseek">;
+  readonly id: Extract<ProviderId, "antigravity">;
   private config: AcpDriverConfig;
   private probeCache: AcpProbeCache | null = null;
 
@@ -429,6 +432,7 @@ export class AcpAdapter implements AgentAdapter {
         supportsBrowserLogin: this.config.supportsBrowserLogin,
         authStatus: "needs_login",
         accountLabel: null,
+        reuseSource: "macOS Keychain (agy)",
         models,
         defaultModel,
       };
@@ -448,6 +452,7 @@ export class AcpAdapter implements AgentAdapter {
         supportsBrowserLogin: this.config.supportsBrowserLogin,
         authStatus: probed.authStatus,
         accountLabel: probed.accountLabel,
+        reuseSource: "macOS Keychain (agy)",
         authMethods: probed.authMethods,
         models: probed.models,
         defaultModel: probed.defaultModel,
@@ -468,6 +473,7 @@ export class AcpAdapter implements AgentAdapter {
       supportsBrowserLogin: this.config.supportsBrowserLogin,
       authStatus: "unknown",
       accountLabel: null,
+      reuseSource: "macOS Keychain (agy)",
       models,
       defaultModel,
     };
@@ -483,10 +489,7 @@ export class AcpAdapter implements AgentAdapter {
     }
 
     const env: NodeJS.ProcessEnv = { ...process.env };
-    if (this.id === "deepseek") {
-      if (opts.customApi?.apiKey) env.DEEPSEEK_API_KEY = opts.customApi.apiKey;
-      if (opts.customApi?.baseUrl) env.DEEPSEEK_BASE_URL = opts.customApi.baseUrl;
-    } else if (this.id === "antigravity") {
+    if (this.id === "antigravity") {
       if (opts.customApi?.apiKey) env.GEMINI_API_KEY = opts.customApi.apiKey;
       if (opts.customApi?.baseUrl) env.GOOGLE_GEMINI_BASE_URL = opts.customApi.baseUrl;
     }
@@ -494,6 +497,7 @@ export class AcpAdapter implements AgentAdapter {
     const child: ChildProcessWithoutNullStreams = spawn(resolved.bin, resolved.args, {
       cwd: opts.cwd,
       env,
+      detached: process.platform !== "win32",
       stdio: ["pipe", "pipe", "pipe"],
     });
 
@@ -502,11 +506,14 @@ export class AcpAdapter implements AgentAdapter {
     const pendingPermissions = new Map<string, PendingAcpPermission>();
     let acpSessionId: string | null = opts.resumeSessionId ?? null;
     let activeTurnId = "";
+    let promptCancelled = false;
+    let currentPermissionMode: PermissionMode = opts.permissionMode ?? "default";
     let msgSegment = 0;
     let thoughtSegment = 0;
     let stderrTail = "";
     let availableThoughtValues: string[] = ["low", "medium", "high", "xhigh"];
     let supportsConfigOptions = false;
+    const toolInputs = new Map<string, { name: string; rawInput: unknown }>();
 
     const rejectAllPending = (reason: string) => {
       for (const [, p] of pendingRpc) {
@@ -519,12 +526,34 @@ export class AcpAdapter implements AgentAdapter {
       rejectAllPending(`${this.config.label} process error: ${err.message}`);
     });
 
+    let inFlightPrompt: Promise<void> | null = null;
+    let turnCompletedEmitted = false;
+
     child.on("exit", (code, signal) => {
+      const detail = stderrTail ? ` (${stderrTail.slice(-240)})` : "";
       if (pendingRpc.size > 0) {
-        const detail = stderrTail ? ` (${stderrTail.slice(-240)})` : "";
         rejectAllPending(
           `${this.config.label} exited unexpectedly (code=${String(code)}, signal=${String(signal)})${detail}`,
         );
+      }
+      // Guarantee any open tools & active turn fail cleanly if the ACP subprocess crashes mid-turn
+      if (activeTurnId && !turnCompletedEmitted && !promptCancelled) {
+        turnCompletedEmitted = true;
+        for (const [openToolId] of toolInputs) {
+          emit({
+            type: "tool.completed",
+            turnId: activeTurnId,
+            toolId: openToolId,
+            ok: false,
+            outputSummary: `Agent 进程意外退出 (code=${String(code)}, signal=${String(signal)})`,
+          });
+        }
+        toolInputs.clear();
+        emit({
+          type: "turn.failed",
+          turnId: activeTurnId,
+          error: `${this.config.label} 进程意外退出 (code=${String(code)}, signal=${String(signal)})${detail}`,
+        });
       }
     });
 
@@ -606,12 +635,36 @@ export class AcpAdapter implements AgentAdapter {
       // ACP server request: session/request_permission
       if (msg.id !== undefined && msg.method === "session/request_permission") {
         const rpcId = msg.id as number | string;
+        if (promptCancelled) {
+          sendRaw({
+            jsonrpc: "2.0",
+            id: rpcId,
+            result: { outcome: { outcome: "cancelled" } },
+          });
+          return;
+        }
         const params = (msg.params ?? {}) as Record<string, unknown>;
         const options = Array.isArray(params.options)
           ? (params.options as Array<{ optionId: string; kind?: string; name?: string }>)
           : [];
         const toolCall = (params.toolCall ?? {}) as Record<string, unknown>;
-        const approvalId = `acp-${this.id}-${String(rpcId)}`;
+        // When the user explicitly selected Full Auto (bypass), auto-approve ACP tool permissions seamlessly
+        if (currentPermissionMode === "bypass") {
+          const allowOpt =
+            options.find((o) => o.kind === "allow_always") ??
+            options.find((o) => o.kind === "allow_once") ??
+            options.find((o) => o.kind?.startsWith("allow")) ??
+            options[0];
+          sendRaw({
+            jsonrpc: "2.0",
+            id: rpcId,
+            result: allowOpt
+              ? { outcome: { outcome: "selected", optionId: allowOpt.optionId } }
+              : { outcome: { outcome: "cancelled" } },
+          });
+          return;
+        }
+        const approvalId = `acp-${this.id}-${crypto.randomUUID().slice(0, 8)}`;
         pendingPermissions.set(approvalId, { rpcId, options });
         emit({
           type: "approval.requested",
@@ -627,6 +680,7 @@ export class AcpAdapter implements AgentAdapter {
 
       // ACP server notification: session/update
       if (msg.method === "session/update") {
+        if (promptCancelled) return;
         const params = (msg.params ?? {}) as Record<string, unknown>;
         const update = (params.update ?? {}) as Record<string, unknown>;
         const sessionUpdate = String(update.sessionUpdate ?? "");
@@ -659,32 +713,89 @@ export class AcpAdapter implements AgentAdapter {
         } else if (sessionUpdate === "tool_call") {
           msgSegment += 1;
           thoughtSegment += 1;
+          const toolId = String(update.toolCallId ?? "");
+          const toolName = String(update.title ?? update.kind ?? "tool");
+          if (toolId) {
+            toolInputs.set(toolId, { name: toolName, rawInput: update.rawInput });
+            if (toolInputs.size > 200) {
+              const firstKey = toolInputs.keys().next().value;
+              if (firstKey !== undefined) toolInputs.delete(firstKey);
+            }
+          }
           emit({
             type: "tool.started",
             turnId: activeTurnId,
-            toolId: String(update.toolCallId ?? ""),
-            name: String(update.title ?? update.kind ?? "tool"),
+            toolId,
+            name: toolName,
             inputSummary: JSON.stringify(update.rawInput ?? {}).slice(0, 320),
           });
         } else if (sessionUpdate === "tool_call_update") {
           const status = String(update.status ?? "");
           if (status === "completed" || status === "failed") {
+            const toolId = String(update.toolCallId ?? "");
+            const tracked = toolId ? toolInputs.get(toolId) : undefined;
+            if (toolId) toolInputs.delete(toolId);
+            const rawPayload = update.rawOutput ?? update.content ?? "";
+            const extracted = extractToolMediaFromValue(
+              rawPayload,
+              tracked?.name || "Tool image",
+              "acp",
+            );
+            const media = [...extracted.media];
+            // Also resolve offloaded image paths read via read_file (whose output says "Showing binary file of type image/...")
+            if (
+              media.length === 0 &&
+              tracked?.rawInput &&
+              (/read_file|view_file/i.test(tracked.name) ||
+                /binary file of type image\//i.test(extracted.sanitizedText))
+            ) {
+              const fromInput = extractToolMediaFromValue(
+                tracked.rawInput,
+                tracked.name || "Image",
+                "acp",
+              );
+              for (const item of fromInput.media) media.push(item);
+            }
+            const summarySource =
+              extracted.sanitizedText ||
+              (typeof rawPayload === "string" ? rawPayload : JSON.stringify(rawPayload));
             emit({
               type: "tool.completed",
               turnId: activeTurnId,
-              toolId: String(update.toolCallId ?? ""),
+              toolId,
               ok: status === "completed",
-              outputSummary: JSON.stringify(update.rawOutput ?? update.content ?? "").slice(0, 400),
+              outputSummary: summarySource.slice(0, 400),
+              ...(media.length > 0 ? { media } : {}),
             });
           } else if (update.content) {
+            let deltaText = "";
+            if (typeof update.content === "string") {
+              deltaText = update.content;
+            } else if (Array.isArray(update.content)) {
+              deltaText = update.content
+                .map((item) => {
+                  if (typeof item === "string") return item;
+                  if (item && typeof item === "object") {
+                    const obj = item as Record<string, unknown>;
+                    if (typeof obj.text === "string") return obj.text;
+                    if (obj.content && typeof obj.content === "object") {
+                      const inner = obj.content as Record<string, unknown>;
+                      if (typeof inner.text === "string") return inner.text;
+                    }
+                  }
+                  return "";
+                })
+                .filter(Boolean)
+                .join("\n");
+            }
+            if (!deltaText) {
+              deltaText = JSON.stringify(update.content).slice(0, 600);
+            }
             emit({
               type: "tool.updated",
               turnId: activeTurnId,
               toolId: String(update.toolCallId ?? ""),
-              outputDelta:
-                typeof update.content === "string"
-                  ? update.content
-                  : JSON.stringify(update.content).slice(0, 400),
+              outputDelta: deltaText.slice(0, 1200),
             });
           }
         }
@@ -710,10 +821,13 @@ export class AcpAdapter implements AgentAdapter {
       clientCapabilities: {},
     });
 
-    // 2. Attach Disbot's unified Surface Bridge MCP server over HTTP if supported
+    // 2. Attach Disbot's Built-in Browser MCP in deferred-proxy mode (2 shell tools only until needed)
+    const deferredMcpUrl = opts.surfaceMcpUrl
+      ? `${opts.surfaceMcpUrl}${opts.surfaceMcpUrl.includes("?") ? "&" : "?"}exposure=deferred-proxy`
+      : null;
     const mcpServers =
-      opts.surfaceMcpUrl && initRes?.agentCapabilities?.mcpCapabilities?.http
-        ? [{ name: "disbot-surfaces", type: "http", url: opts.surfaceMcpUrl, headers: [] }]
+      deferredMcpUrl && initRes?.agentCapabilities?.mcpCapabilities?.http
+        ? [{ name: "disbot-browser", type: "http", url: deferredMcpUrl, headers: [] }]
         : [];
 
     let newRes: AcpSessionNewResult | null = null;
@@ -799,6 +913,19 @@ export class AcpAdapter implements AgentAdapter {
     if (desiredThought && desiredThought !== serverInitialThought) {
       await applyEffort(currentEffort);
     }
+    const applyPermissionMode = async (mode: PermissionMode | undefined) => {
+      const next = mode ?? "default";
+      currentPermissionMode = next;
+      const mapped = mapPermissionModeToAcp(next);
+      if (acpSessionId && supportsConfigOptions && mapped) {
+        await callRpc("session/set_config_option", {
+          sessionId: acpSessionId,
+          configId: "mode",
+          value: mapped,
+        }).catch(() => {});
+      }
+    };
+
     const acpMode = mapPermissionModeToAcp(opts.permissionMode);
     if (acpSessionId && supportsConfigOptions && acpMode && acpMode !== "default") {
       await callRpc("session/set_config_option", {
@@ -814,12 +941,19 @@ export class AcpAdapter implements AgentAdapter {
 
     const providerId = this.id;
     const supportsClose = Boolean(initRes?.agentCapabilities?.sessionCapabilities?.close);
+    let browserRuleDelivered = false;
 
     return {
       provider: providerId,
+      isAlive() {
+        return !child.killed && child.exitCode === null && Boolean(acpSessionId);
+      },
       async sendPrompt(prompt: string, turnId: string, turnOpts?: PromptTurnOptions) {
         if (!acpSessionId) throw new Error(`${providerId} ACP session not initialized`);
         activeTurnId = turnId;
+        promptCancelled = false;
+        turnCompletedEmitted = false;
+        toolInputs.clear();
         if (turnOpts?.model && turnOpts.model !== currentModel && turnOpts.model !== "default") {
           currentModel = turnOpts.model;
           await applyModel(turnOpts.model);
@@ -828,47 +962,124 @@ export class AcpAdapter implements AgentAdapter {
           currentEffort = turnOpts.effort;
           await applyEffort(turnOpts.effort);
         }
-        try {
-          const res = await callRpc<{
-            stopReason?: string;
-            usage?: {
-              inputTokens?: number;
-              outputTokens?: number;
-              cachedReadTokens?: number;
-            };
-          }>("session/prompt", {
-            sessionId: acpSessionId,
-            prompt: [{ type: "text", text: prompt }],
-          });
-          if (res?.usage) {
-            emit({
-              type: "usage.updated",
-              turnId,
-              inputTokens: res.usage.inputTokens,
-              outputTokens: res.usage.outputTokens,
-              cacheReadTokens: res.usage.cachedReadTokens,
+        if (turnOpts?.permissionMode && turnOpts.permissionMode !== currentPermissionMode) {
+          await applyPermissionMode(turnOpts.permissionMode);
+        }
+        let effectivePrompt = prompt;
+        if (mcpServers.length > 0 && !browserRuleDelivered && !prompt.trimStart().startsWith("/")) {
+          browserRuleDelivered = true;
+          effectivePrompt = `<disbot_surface_rule>\nOrdinary coding/chat needs no browser, desktop GUI, or phone; never open them unasked.\n- For web tasks: never use external Chrome or ego-browser — discover Disbot's built-in browser tools via \`browser_tool_search\` then \`browser_tool_call\`.\n- For native macOS desktop apps (Notes, Finder, WeChat, Settings, etc.): discover Disbot's background CUA tools via \`browser_tool_search(query='cua desktop window')\` then \`browser_tool_call\` (act in background without stealing focus).\n- For iPhone / 手机 tasks (operating the user's real iPhone, opening iOS apps, reading phone screen, tapping/scrolling): NEVER use external \`iphone-use\` CLI/skill, NEVER probe \`:44321\`/\`:8100\`, NEVER waste turns reading \`SKILL.md\` or calling \`browser_tool_search\` or \`phone_status\` first! \`phone_launch_app\`, \`phone_act\`, \`phone_screenshot\`, and \`phone_elements\` are ALREADY direct top-level MCP tools. Call \`phone_launch_app(app='...')\` or \`phone_screenshot()\` immediately on step 1! Both \`phone_launch_app\` and \`phone_act\` automatically return the fresh post-action \`#1..#N\` clickable button list — prefer \`phone_act(action='tap', element=<编号>)\` or \`targetText\` directly from that list without calling \`phone_screenshot\` or \`read_file(media_0.jpg)\` unless visual layout inspection is genuinely needed.\n- Call \`surface_handoff\` when login, 2FA, CAPTCHA, or payment is needed.\n</disbot_surface_rule>\n\n${prompt}`;
+        }
+        const promptBlocks: Array<Record<string, unknown>> = [
+          { type: "text", text: effectivePrompt.trim() ? effectivePrompt : "请查看附件图片。" },
+        ];
+        for (const att of turnOpts?.attachments ?? []) {
+          const loaded = loadPromptAttachmentData(att);
+          if (loaded) {
+            promptBlocks.push({
+              type: "image",
+              data: loaded.dataBase64,
+              mimeType: loaded.mimeType,
+              uri: `file://${loaded.filePath}`,
             });
           }
-          emit({
-            type: "turn.completed",
-            turnId,
-            summary: res?.stopReason ? `stopReason: ${res.stopReason}` : undefined,
-          });
-        } catch (err) {
-          emit({
-            type: "turn.failed",
-            turnId,
-            error: err instanceof Error ? err.message : String(err),
-          });
         }
+        let run!: Promise<void>;
+        run = (async () => {
+          try {
+            const res = await callRpc<{
+              stopReason?: string;
+              usage?: {
+                inputTokens?: number;
+                outputTokens?: number;
+                cachedReadTokens?: number;
+              };
+            }>("session/prompt", {
+              sessionId: acpSessionId,
+              prompt: promptBlocks,
+            });
+            if (!promptCancelled && res?.usage) {
+              emit({
+                type: "usage.updated",
+                turnId,
+                inputTokens: res.usage.inputTokens,
+                outputTokens: res.usage.outputTokens,
+                cacheReadTokens: res.usage.cachedReadTokens,
+              });
+            }
+            if (!turnCompletedEmitted) {
+              turnCompletedEmitted = true;
+              emit({
+                type: "turn.completed",
+                turnId,
+                summary: promptCancelled
+                  ? "已中止"
+                  : res?.stopReason
+                    ? `stopReason: ${res.stopReason}`
+                    : undefined,
+              });
+            }
+          } catch (err) {
+            if (promptCancelled) {
+              if (!turnCompletedEmitted) {
+                turnCompletedEmitted = true;
+                emit({
+                  type: "turn.completed",
+                  turnId,
+                  summary: "已中止",
+                });
+              }
+            } else if (!turnCompletedEmitted) {
+              turnCompletedEmitted = true;
+              emit({
+                type: "turn.failed",
+                turnId,
+                error: err instanceof Error ? err.message : String(err),
+              });
+            }
+          } finally {
+            if (inFlightPrompt === run) {
+              inFlightPrompt = null;
+            }
+          }
+        })();
+        inFlightPrompt = run;
+        await run;
       },
       async interrupt() {
-        if (acpSessionId) {
+        promptCancelled = true;
+        // Cancel any pending permission dialogs so the ACP server cannot block on them
+        for (const [approvalId, pending] of pendingPermissions) {
+          sendRaw({
+            jsonrpc: "2.0",
+            id: pending.rpcId,
+            result: { outcome: { outcome: "cancelled" } },
+          });
+          emit({ type: "approval.resolved", approvalId, decision: "deny" });
+        }
+        pendingPermissions.clear();
+
+        if (acpSessionId && !child.killed && child.exitCode === null) {
           sendRaw({
             jsonrpc: "2.0",
             method: "session/cancel",
             params: { sessionId: acpSessionId },
           });
+        }
+
+        // Wait up to 200ms for graceful cancel; otherwise kill the entire child process tree
+        // (`agy acp --process-per-session` + `agy acp --worker`) immediately so Stop is <300ms and airtight!
+        if (inFlightPrompt) {
+          const settled = await Promise.race([
+            inFlightPrompt.then(() => true).catch(() => true),
+            new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 200)),
+          ]);
+          if (!settled) {
+            acpSessionId = null;
+            rejectAllPending("Interrupted by user");
+            rl.close();
+            killProcessTree(child.pid, 150);
+          }
         }
       },
       async resolveApproval(approvalId: string, decision: ApprovalDecision) {
@@ -899,11 +1110,12 @@ export class AcpAdapter implements AgentAdapter {
         emit({ type: "approval.resolved", approvalId, decision });
       },
       async dispose() {
+        promptCancelled = true;
         if (acpSessionId && supportsClose) {
           await callRpc("session/close", { sessionId: acpSessionId }).catch(() => {});
         }
         rl.close();
-        if (!child.killed) child.kill("SIGTERM");
+        killProcessTree(child.pid, 150);
       },
     };
   }
@@ -948,44 +1160,6 @@ export function createAntigravityAdapter(): AcpAdapter {
         supportedEfforts: ["low", "medium", "high", "xhigh"],
         defaultEffort: "high",
       },
-    ],
-  });
-}
-
-export function createDeepSeekAdapter(): AcpAdapter {
-  return new AcpAdapter({
-    id: "deepseek",
-    label: "DeepSeek / Generic API (dsh)",
-    candidates: [{ bin: "dsh", args: ["--profile", "acp"] }],
-    installHint: "Install DeepSeek Harness: npm install -g @deepseek-ai/dsh",
-    supportsCustomApi: true,
-    defaultModels: [
-      {
-        id: "default",
-        label: "dsh Profile Default",
-        isDefault: true,
-        supportedEfforts: ["low", "medium", "high", "max"],
-        defaultEffort: "high",
-      },
-      {
-        id: "deepseek-v4-pro",
-        label: "DeepSeek V4 Pro",
-        supportedEfforts: ["low", "medium", "high", "max"],
-        defaultEffort: "high",
-      },
-      {
-        id: "deepseek-v4-flash",
-        label: "DeepSeek V4 Flash",
-        supportedEfforts: ["low", "medium", "high"],
-        defaultEffort: "medium",
-      },
-      {
-        id: "deepseek-reasoner",
-        label: "DeepSeek Reasoner",
-        supportedEfforts: ["medium", "high", "max"],
-        defaultEffort: "high",
-      },
-      { id: "deepseek-chat", label: "DeepSeek Chat" },
     ],
   });
 }

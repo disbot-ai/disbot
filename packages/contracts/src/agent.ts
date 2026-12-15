@@ -1,4 +1,4 @@
-export type ProviderId = "claude" | "codex" | "antigravity" | "deepseek";
+export type ProviderId = "claude" | "codex" | "antigravity";
 
 export type ProviderProtocol = "claude-stream-json" | "codex-app-server" | "acp";
 
@@ -43,6 +43,8 @@ export interface ProviderStatus {
   supportsCustomApi?: boolean;
   authStatus?: ProviderAuthStatus;
   accountLabel?: string | null;
+  /** Human-readable local credential/config origin reused by Disbot (e.g. ~/.claude, ~/.codex, macOS Keychain). */
+  reuseSource?: string;
   authMethods?: ProviderAuthMethod[];
   supportsBrowserLogin?: boolean;
   models: ModelOption[];
@@ -69,6 +71,23 @@ export interface AgentStartOptions {
   surfaceMcpUrl?: string;
 }
 
+export interface ToolMediaItem {
+  kind: "image";
+  url: string;
+  mimeType?: string;
+  alt?: string;
+}
+
+export interface PromptAttachment {
+  id: string;
+  kind: "image";
+  name: string;
+  mimeType: string;
+  url: string;
+  filePath?: string;
+  sizeBytes?: number;
+}
+
 export type CanonicalEvent =
   | {
       type: "session.ready";
@@ -79,6 +98,8 @@ export type CanonicalEvent =
       type: "turn.started";
       turnId: string;
       prompt: string;
+      attachments?: PromptAttachment[];
+      checkpointRef?: string;
     }
   | {
       type: "message.delta";
@@ -111,6 +132,7 @@ export type CanonicalEvent =
       toolId: string;
       ok: boolean;
       outputSummary?: string;
+      media?: ToolMediaItem[];
     }
   | {
       type: "approval.requested";
@@ -138,6 +160,8 @@ export type CanonicalEvent =
       type: "turn.completed";
       turnId: string;
       summary?: string;
+      afterCheckpointRef?: string;
+      filesChanged?: number;
     }
   | {
       type: "turn.failed";

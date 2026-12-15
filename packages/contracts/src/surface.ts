@@ -81,6 +81,8 @@ export interface SurfaceBinding {
   handoffReason?: string;
   currentUrl?: string;
   streaming: boolean;
+  /** Runtime-only diagnostic when a static snapshot cannot be captured (e.g., minimized/protected app). */
+  lastError?: string;
   updatedAt: number;
 }
 

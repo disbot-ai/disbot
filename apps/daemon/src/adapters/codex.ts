@@ -1,4 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import crypto from "node:crypto";
 import readline from "node:readline";
 import type {
   AgentStartOptions,
@@ -6,15 +7,18 @@ import type {
   CanonicalEvent,
   EffortLevel,
   ModelOption,
+  ProviderAuthStatus,
   ProviderStatus,
 } from "@pilot/contracts";
 import {
+  killProcessTree,
   readCliVersion,
   whichBinary,
   type AgentAdapter,
   type AgentSession,
   type PromptTurnOptions,
 } from "./base.js";
+import { extractToolMediaFromValue, loadPromptAttachmentData } from "../media.js";
 
 interface RpcPending {
   resolve: (result: unknown) => void;
@@ -33,14 +37,27 @@ interface PendingServerApproval {
  */
 export class CodexAdapter implements AgentAdapter {
   readonly id = "codex" as const;
-  private cachedModels: { ts: number; models: ModelOption[]; defaultModel: string | null } | null = null;
-
-  private async queryCodexModels(binaryPath: string): Promise<{
+  private cachedProbe: {
+    ts: number;
     models: ModelOption[];
     defaultModel: string | null;
+    authStatus: ProviderAuthStatus;
+    accountLabel: string | null;
+  } | null = null;
+
+  private async probeCodexRuntime(binaryPath: string): Promise<{
+    models: ModelOption[];
+    defaultModel: string | null;
+    authStatus: ProviderAuthStatus;
+    accountLabel: string | null;
   }> {
-    if (this.cachedModels && Date.now() - this.cachedModels.ts < 60_000) {
-      return { models: this.cachedModels.models, defaultModel: this.cachedModels.defaultModel };
+    if (this.cachedProbe && Date.now() - this.cachedProbe.ts < 60_000) {
+      return {
+        models: this.cachedProbe.models,
+        defaultModel: this.cachedProbe.defaultModel,
+        authStatus: this.cachedProbe.authStatus,
+        accountLabel: this.cachedProbe.accountLabel,
+      };
     }
 
     return new Promise((resolve) => {
@@ -54,31 +71,71 @@ export class CodexAdapter implements AgentAdapter {
         },
       ];
       let done = false;
-      const finish = (models: ModelOption[], defaultModel: string | null) => {
+      let resolvedModels: ModelOption[] | null = null;
+      let resolvedDefault: string | null = null;
+      let resolvedAuth: ProviderAuthStatus = "unknown";
+      let resolvedAccount: string | null = null;
+      let gotAccount = false;
+
+      const finish = () => {
         if (done) return;
         done = true;
-        this.cachedModels = { ts: Date.now(), models, defaultModel };
-        resolve({ models, defaultModel });
+        clearTimeout(timer);
+        rl.close();
+        try {
+          p.kill("SIGTERM");
+        } catch {
+          // ignore
+        }
+        const models = resolvedModels && resolvedModels.length > 0 ? resolvedModels : fallback;
+        const defaultModel = resolvedDefault ?? models.find((m) => m.isDefault)?.id ?? models[0]?.id ?? null;
+        this.cachedProbe = {
+          ts: Date.now(),
+          models,
+          defaultModel,
+          authStatus: resolvedAuth,
+          accountLabel: resolvedAccount,
+        };
+        resolve({
+          models,
+          defaultModel,
+          authStatus: resolvedAuth,
+          accountLabel: resolvedAccount,
+        });
       };
 
       const p = spawn(binaryPath, ["app-server"], { stdio: ["pipe", "pipe", "ignore"] });
       const rl = readline.createInterface({ input: p.stdout });
       const timer = setTimeout(() => {
-        rl.close();
-        p.kill("SIGKILL");
-        finish(fallback, "default");
-      }, 3000);
+        try {
+          p.kill("SIGKILL");
+        } catch {
+          // ignore
+        }
+        finish();
+      }, 3500);
 
       rl.on("line", (line) => {
         try {
-          const msg = JSON.parse(line) as { id?: number; result?: { data?: Array<Record<string, unknown>> } };
+          const msg = JSON.parse(line) as {
+            id?: number;
+            result?: {
+              data?: Array<Record<string, unknown>>;
+              account?: { type?: string; email?: string; planType?: string } | null;
+            };
+          };
           if (msg.id === 1) {
             p.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "initialized", params: {} }) + "\n");
             p.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 2, method: "model/list", params: {} }) + "\n");
+            p.stdin.write(
+              JSON.stringify({
+                jsonrpc: "2.0",
+                id: 3,
+                method: "account/read",
+                params: { refreshToken: false },
+              }) + "\n",
+            );
           } else if (msg.id === 2) {
-            clearTimeout(timer);
-            rl.close();
-            p.kill("SIGTERM");
             const raw = msg.result?.data ?? [];
             const mapped: ModelOption[] = raw
               .filter((m) => !m.hidden)
@@ -100,26 +157,35 @@ export class CodexAdapter implements AgentAdapter {
                 };
               })
               .filter((m) => m.id);
-            const models = mapped.length > 0 ? mapped : fallback;
-            const def = models.find((m) => m.isDefault)?.id ?? models[0]?.id ?? null;
-            finish(models, def);
+            resolvedModels = mapped.length > 0 ? mapped : fallback;
+            resolvedDefault = resolvedModels.find((m) => m.isDefault)?.id ?? resolvedModels[0]?.id ?? null;
+            if (gotAccount) finish();
+          } else if (msg.id === 3) {
+            gotAccount = true;
+            const acc = msg.result?.account;
+            if (acc) {
+              resolvedAuth = "authenticated";
+              resolvedAccount =
+                [acc.email, acc.planType].filter(Boolean).join(" · ") || acc.type || "已登录";
+            } else {
+              resolvedAuth = "needs_login";
+              resolvedAccount = null;
+            }
+            if (resolvedModels !== null) finish();
           }
         } catch {
           // ignore
         }
       });
 
-      p.on("error", () => {
-        clearTimeout(timer);
-        finish(fallback, "default");
-      });
+      p.on("error", () => finish());
 
       p.stdin.write(
         JSON.stringify({
           jsonrpc: "2.0",
           id: 1,
           method: "initialize",
-          params: { clientInfo: { name: "pilot", version: "0.1.0" }, capabilities: {} },
+          params: { clientInfo: { name: "disbot", version: "0.1.0" }, capabilities: {} },
         }) + "\n",
       );
     });
@@ -128,19 +194,27 @@ export class CodexAdapter implements AgentAdapter {
   async detect(): Promise<ProviderStatus> {
     const binaryPath = await whichBinary("codex");
     const version = binaryPath ? await readCliVersion(binaryPath) : null;
-    const { models, defaultModel } = binaryPath
-      ? await this.queryCodexModels(binaryPath)
-      : { models: [], defaultModel: null };
+    const probed = binaryPath
+      ? await this.probeCodexRuntime(binaryPath)
+      : {
+          models: [],
+          defaultModel: null,
+          authStatus: "needs_login" as const,
+          accountLabel: null,
+        };
     return {
       id: "codex",
-      label: "Codex CLI",
+      label: "Codex",
       protocol: "codex-app-server",
       installed: Boolean(binaryPath),
       binaryPath,
       version,
       installHint: "Install Codex CLI: npm install -g @openai/codex",
-      models,
-      defaultModel,
+      authStatus: probed.authStatus,
+      accountLabel: probed.accountLabel,
+      reuseSource: "~/.codex",
+      models: probed.models,
+      defaultModel: probed.defaultModel,
     };
   }
 
@@ -156,6 +230,7 @@ export class CodexAdapter implements AgentAdapter {
     const child: ChildProcessWithoutNullStreams = spawn(binaryPath, ["app-server"], {
       cwd: opts.cwd,
       env: { ...process.env },
+      detached: process.platform !== "win32",
       stdio: ["pipe", "pipe", "pipe"],
     });
 
@@ -165,6 +240,10 @@ export class CodexAdapter implements AgentAdapter {
     let codexThreadId: string | null = opts.resumeSessionId ?? null;
     let activePilotTurnId = "";
     let activeCodexTurnId: string | null = null;
+    let turnAborted = false;
+    let turnCompleted = false;
+    const openToolIds = new Set<string>();
+    let currentPermissionMode = opts.permissionMode ?? "default";
 
     const sendRaw = (obj: unknown) => {
       child.stdin.write(JSON.stringify(obj) + "\n");
@@ -182,6 +261,7 @@ export class CodexAdapter implements AgentAdapter {
 
     const rl = readline.createInterface({ input: child.stdout });
     rl.on("line", (line) => {
+      if (turnAborted) return;
       const trimmed = line.trim();
       if (!trimmed) return;
       let msg: Record<string, unknown>;
@@ -219,14 +299,30 @@ export class CodexAdapter implements AgentAdapter {
           method === "execCommandApproval" ||
           method === "applyPatchApproval"
         ) {
-          const approvalId = `codex-${String(rpcId)}`;
-          pendingApprovals.set(approvalId, { rpcId, method, params });
           const kind =
             method.includes("fileChange") || method.includes("Patch")
               ? "file_change"
               : method.includes("command") || method.includes("Command")
                 ? "command"
                 : "permission";
+          // Auto-accept when user chose bypass (Full Auto) or acceptEdits on file changes
+          if (
+            currentPermissionMode === "bypass" ||
+            (currentPermissionMode === "acceptEdits" && kind === "file_change")
+          ) {
+            if (method === "item/permissions/requestApproval") {
+              sendRaw({
+                jsonrpc: "2.0",
+                id: rpcId,
+                result: { permissions: params.permissions ?? {}, scope: "turn" },
+              });
+            } else {
+              sendRaw({ jsonrpc: "2.0", id: rpcId, result: { decision: "accept" } });
+            }
+            return;
+          }
+          const approvalId = `codex-${crypto.randomUUID().slice(0, 8)}`;
+          pendingApprovals.set(approvalId, { rpcId, method, params });
           emit({
             type: "approval.requested",
             approvalId,
@@ -273,10 +369,12 @@ export class CodexAdapter implements AgentAdapter {
           const item = params.item as Record<string, unknown>;
           const itemType = String(item.type ?? "tool");
           if (itemType !== "agentMessage" && itemType !== "reasoning" && itemType !== "userMessage") {
+            const toolId = String(item.id ?? "");
+            if (toolId) openToolIds.add(toolId);
             emit({
               type: "tool.started",
               turnId: activePilotTurnId,
-              toolId: String(item.id ?? ""),
+              toolId,
               name: itemType,
               inputSummary: JSON.stringify(item).slice(0, 320),
             });
@@ -285,12 +383,20 @@ export class CodexAdapter implements AgentAdapter {
           const item = params.item as Record<string, unknown>;
           const itemType = String(item.type ?? "tool");
           if (itemType !== "agentMessage" && itemType !== "reasoning" && itemType !== "userMessage") {
+            const toolId = String(item.id ?? "");
+            if (toolId) openToolIds.delete(toolId);
+            const rawPayload = item.aggregatedOutput ?? item.output ?? item.result ?? "";
+            const extracted = extractToolMediaFromValue(rawPayload, itemType, "codex");
+            const summarySource =
+              extracted.sanitizedText ||
+              (typeof rawPayload === "string" ? rawPayload : JSON.stringify(rawPayload));
             emit({
               type: "tool.completed",
               turnId: activePilotTurnId,
-              toolId: String(item.id ?? ""),
+              toolId,
               ok: item.status !== "failed",
-              outputSummary: JSON.stringify(item.aggregatedOutput ?? item.output ?? "").slice(0, 400),
+              outputSummary: summarySource.slice(0, 400),
+              ...(extracted.media.length > 0 ? { media: extracted.media } : {}),
             });
           }
         } else if (method === "item/commandExecution/outputDelta" && typeof params.delta === "string") {
@@ -304,6 +410,8 @@ export class CodexAdapter implements AgentAdapter {
           const turn = params.turn as Record<string, unknown>;
           activeCodexTurnId = typeof turn.id === "string" ? turn.id : activeCodexTurnId;
         } else if (method === "turn/completed") {
+          turnCompleted = true;
+          openToolIds.clear();
           const turn = (params.turn ?? {}) as Record<string, unknown>;
           const status = String(turn.status ?? "completed");
           if (status === "failed") {
@@ -341,20 +449,87 @@ export class CodexAdapter implements AgentAdapter {
       if (text) emit({ type: "system.log", level: "warn", message: text.slice(0, 400) });
     });
 
+    child.on("exit", (code, signal) => {
+      for (const [, p] of pendingRpc) {
+        p.reject(new Error(`Codex exited unexpectedly (code=${String(code)}, signal=${String(signal)})`));
+      }
+      pendingRpc.clear();
+      if (activePilotTurnId && !turnCompleted && !turnAborted) {
+        turnCompleted = true;
+        for (const toolId of openToolIds) {
+          emit({
+            type: "tool.completed",
+            turnId: activePilotTurnId,
+            toolId,
+            ok: false,
+            outputSummary: `Agent 进程意外退出 (code=${String(code)}, signal=${String(signal)})`,
+          });
+        }
+        openToolIds.clear();
+        emit({
+          type: "turn.failed",
+          turnId: activePilotTurnId,
+          error: `Codex 进程意外退出 (code=${String(code)}, signal=${String(signal)})`,
+        });
+      }
+    });
+
     // Perform official JSON-RPC initialize handshake
     await callRpc("initialize", {
-      clientInfo: { name: "pilot", title: "Pilot Control Plane", version: "0.1.0" },
+      clientInfo: { name: "disbot", title: "Disbot", version: "0.2.0" },
       capabilities: {},
     });
     sendRaw({ jsonrpc: "2.0", method: "initialized", params: {} });
 
+    // Per-thread session config only (never mutates ~/.codex/config.toml):
+    // adds Disbot's built-in browser MCP while preserving all user MCP servers,
+    // and suppresses conflicting external browser skills inside Disbot sessions.
+    const threadConfig: Record<string, unknown> = {
+      skills: {
+        config: [
+          { name: "ego-browser", enabled: false },
+          { name: "superset-browser", enabled: false },
+          { name: "iphone-use", enabled: false },
+        ],
+      },
+      ...(opts.surfaceMcpUrl
+        ? {
+            "mcp_servers.disbot-browser": {
+              url: opts.surfaceMcpUrl,
+            },
+          }
+        : {}),
+    };
+
+    const browserRule = opts.surfaceMcpUrl
+      ? "Disbot local surfaces: Ordinary coding/chat needs no browser, desktop GUI, or phone; never open them unasked. For websites, never connect to external Chrome, Playwright, or ego-browser — use the `disbot-browser` MCP tools on demand (`browser_open`, `surface_snapshot`, `browser_screenshot`, `surface_click`, `surface_type`, `browser_scroll`). For native macOS desktop apps (Notes, Finder, WeChat, Settings, etc.), use `cua_list_windows`, `cua_launch_app`, `cua_window_state`, and `cua_act` in the background without stealing focus. For iPhone / 手机 tasks, NEVER use external `iphone-use` CLI/skill or probe `:44321`/`:8100` — call Disbot's eager `phone_launch_app`, `phone_act`, `phone_screenshot`, and `phone_elements` MCP tools directly without reading `SKILL.md` or calling `phone_status` first; both `phone_launch_app` and `phone_act` automatically return the updated `#1..#N` clickable button list, so chain `phone_act(action='tap', element=<id>)` or `targetText` directly! Call `surface_handoff` when login, 2FA, CAPTCHA, or payment is required."
+      : undefined;
+
+    const codexApprovalFor = (mode: typeof currentPermissionMode) =>
+      mode === "bypass" ? "never" : "on-request";
+    const codexSandboxFor = (mode: typeof currentPermissionMode) =>
+      mode === "plan"
+        ? { type: "readOnly" as const }
+        : mode === "bypass"
+          ? { type: "dangerFullAccess" as const }
+          : mode === "acceptEdits"
+            ? { type: "workspaceWrite" as const }
+            : undefined;
+
     if (codexThreadId) {
-      await callRpc("thread/resume", { threadId: codexThreadId, cwd: opts.cwd });
+      await callRpc("thread/resume", {
+        threadId: codexThreadId,
+        cwd: opts.cwd,
+        approvalPolicy: codexApprovalFor(currentPermissionMode),
+        config: threadConfig,
+      });
     } else {
       const res = await callRpc<{ thread?: { id?: string } }>("thread/start", {
         cwd: opts.cwd,
         model: opts.model,
-        approvalPolicy: opts.permissionMode === "bypass" ? "never" : "on-request",
+        approvalPolicy: codexApprovalFor(currentPermissionMode),
+        config: threadConfig,
+        ...(browserRule ? { developerInstructions: browserRule } : {}),
       });
       codexThreadId = res.thread?.id ?? null;
     }
@@ -365,26 +540,70 @@ export class CodexAdapter implements AgentAdapter {
 
     return {
       provider: "codex",
+      isAlive() {
+        return !turnAborted && !child.killed && child.exitCode === null && Boolean(codexThreadId);
+      },
       async sendPrompt(prompt: string, turnId: string, turnOpts?: PromptTurnOptions) {
         if (!codexThreadId) throw new Error("Codex thread not initialized");
         activePilotTurnId = turnId;
+        turnAborted = false;
+        turnCompleted = false;
+        openToolIds.clear();
         const modelToUse = turnOpts?.model ?? opts.model;
         const effortToUse = turnOpts?.effort ?? opts.effort;
+        if (turnOpts?.permissionMode) {
+          currentPermissionMode = turnOpts.permissionMode;
+        }
+        const sandboxPolicy = codexSandboxFor(currentPermissionMode);
+        const inputBlocks: Array<Record<string, unknown>> = [
+          { type: "text", text: prompt.trim() ? prompt : "请查看附件图片。" },
+        ];
+        for (const att of turnOpts?.attachments ?? []) {
+          const loaded = loadPromptAttachmentData(att);
+          if (loaded) {
+            inputBlocks.push({
+              type: "localImage",
+              path: loaded.filePath,
+            });
+          }
+        }
         const res = await callRpc<{ turn?: { id?: string } }>("turn/start", {
           threadId: codexThreadId,
           cwd: opts.cwd,
           model: modelToUse && modelToUse !== "default" ? modelToUse : undefined,
           effort: effortToUse && effortToUse !== "none" ? effortToUse : undefined,
-          input: [{ type: "text", text: prompt }],
+          approvalPolicy: codexApprovalFor(currentPermissionMode),
+          ...(sandboxPolicy ? { sandboxPolicy } : {}),
+          input: inputBlocks,
         });
         activeCodexTurnId = res.turn?.id ?? null;
       },
       async interrupt() {
-        if (codexThreadId && activeCodexTurnId) {
-          await callRpc("turn/interrupt", {
-            threadId: codexThreadId,
-            turnId: activeCodexTurnId,
-          }).catch(() => {});
+        turnAborted = true;
+        pendingApprovals.clear();
+        if (codexThreadId && activeCodexTurnId && !child.killed && child.exitCode === null) {
+          sendRaw({
+            jsonrpc: "2.0",
+            id: nextId++,
+            method: "turn/interrupt",
+            params: {
+              threadId: codexThreadId,
+              turnId: activeCodexTurnId,
+            },
+          });
+        }
+        codexThreadId = null;
+        activeCodexTurnId = null;
+        for (const [, p] of pendingRpc) {
+          p.reject(new Error("Interrupted by user"));
+        }
+        pendingRpc.clear();
+        rl.close();
+        killProcessTree(child.pid, 150);
+        if (activePilotTurnId) {
+          const stoppedTurnId = activePilotTurnId;
+          activePilotTurnId = "";
+          emit({ type: "turn.completed", turnId: stoppedTurnId, summary: "已中止" });
         }
       },
       async resolveApproval(approvalId: string, decision: ApprovalDecision) {
@@ -416,8 +635,9 @@ export class CodexAdapter implements AgentAdapter {
         emit({ type: "approval.resolved", approvalId, decision });
       },
       async dispose() {
+        turnAborted = true;
         rl.close();
-        if (!child.killed) child.kill("SIGTERM");
+        killProcessTree(child.pid, 150);
       },
     };
   }

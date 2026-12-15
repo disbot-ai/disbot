@@ -70,7 +70,7 @@ export function startKernelBridgeServer(kernel: BrowserKernel, port = 4311): htt
 
         if (method === "POST" && sub === "ensure") {
           const body = await readJson<{ url?: string }>(req);
-          const view = kernel.ensureView(bindingId, body.url);
+          const view = await kernel.ensureViewReady(bindingId, body.url);
           return sendJson(res, 200, { state: view.state });
         }
 

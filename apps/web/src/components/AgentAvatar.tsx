@@ -1,5 +1,6 @@
+import { useEffect, useState } from "react";
 import type { ProviderId, SurfaceKind, Thread } from "@pilot/contracts";
-import { ModelBrandIcon, SurfaceKindIcon } from "./Icons.js";
+import { HarnessBrandIcon, ModelBrandIcon, SurfaceKindIcon } from "./Icons.js";
 
 export type AvatarTone = "active" | "attention" | "completed" | "waiting" | "failed" | "neutral";
 
@@ -13,38 +14,33 @@ export function threadAvatarTone(t: Thread | undefined): AvatarTone {
 }
 
 /**
- * Geometric Chinese Knot (盘长结 · Pan Chang Knot) SVG mark.
- * Crisp architectural linework — symmetrical diamond lattice, side ear loops,
- * top hanging ring, and balanced dual tassel strands.
+ * Disbot Architectural Nested-Frame Mark ("嵌套框架 · 原厂复用外框").
+ * Expresses Disbot's core identity: a clean outer frame hosting the user's
+ * real original AI apps & logged-in browser without replacing them.
  */
-export function ChineseKnotGlyph({ size = 16 }: { size?: number }) {
+export function DisbotFrameGlyph({ size = 16 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <circle cx="12" cy="3.8" r="1.5" stroke="currentColor" strokeWidth="1.65" />
-      <path
-        d="M12 5.4L18.4 11.8L12 18.2L5.6 11.8Z"
+      <rect
+        x="2.75"
+        y="2.75"
+        width="18.5"
+        height="18.5"
+        rx="5.25"
         stroke="currentColor"
-        strokeWidth="1.7"
-        strokeLinejoin="round"
+        strokeWidth="1.8"
       />
-      <path
-        d="M8.8 8.6L15.2 15M15.2 8.6L8.8 15"
+      <rect
+        x="7.25"
+        y="7.25"
+        width="9.5"
+        height="9.5"
+        rx="2.6"
         stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
+        strokeWidth="1.65"
+        opacity="0.88"
       />
-      <path
-        d="M5.6 10.1C3.2 10.1 3.2 13.5 5.6 13.5M18.4 10.1C20.8 10.1 20.8 13.5 18.4 13.5"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-      />
-      <path
-        d="M12 18.2V20.6M9.8 18.8L8.9 22M14.2 18.8L15.1 22"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-      />
+      <rect x="10.4" y="10.4" width="3.2" height="3.2" rx="1" fill="currentColor" />
     </svg>
   );
 }
@@ -62,8 +58,9 @@ export function HarnessGlyph({
   colored?: boolean;
   size?: number;
 }) {
+  // Always keep the original native app's official mark so users recognize their reused app
   if (isPersonal) {
-    return <ChineseKnotGlyph size={size + 2} />;
+    return <HarnessBrandIcon provider={provider} size={size} colored={colored} />;
   }
   return <ModelBrandIcon provider={provider} modelId={modelId} size={size} colored={colored} />;
 }
@@ -86,7 +83,7 @@ export function AgentAvatar({
   size?: "sm" | "md" | "lg";
 }) {
   const glyphSize = size === "sm" ? 13 : size === "lg" ? 20 : 15;
-  const cls = isPersonal ? (tone === "failed" ? "tone-failed" : "tone-knot") : `tone-${tone}`;
+  const cls = `tone-${tone}`;
   const keepMonochrome = tone === "failed";
   return (
     <span className={`agent-avatar agent-avatar-${size} ${cls}`} aria-hidden="true">
@@ -101,15 +98,76 @@ export function AgentAvatar({
   );
 }
 
+function extractDesktopAppName(title?: string, hostLabel?: string): string {
+  if (title && title.includes(" — ")) return title.slice(0, title.indexOf(" — ")).trim();
+  if (title && title.trim()) return title.trim();
+  if (hostLabel) return hostLabel.split(" · ")[0]?.trim() ?? "";
+  return "";
+}
+
 export function SurfaceAvatar({
   kind,
   tone = "neutral",
   size = "sm",
+  iconSrc,
+  targetId,
+  title,
+  hostLabel,
+  currentUrl,
 }: {
   kind: SurfaceKind;
   tone?: AvatarTone;
   size?: "sm" | "md";
+  iconSrc?: string | null;
+  targetId?: string;
+  title?: string;
+  hostLabel?: string;
+  currentUrl?: string | null;
 }) {
+  let resolvedSrc = iconSrc || null;
+  if (!resolvedSrc && kind === "desktop") {
+    const pidMatch = targetId ? /^cua:(\d+):/.exec(targetId) : null;
+    const appName = extractDesktopAppName(title, hostLabel);
+    const qs = new URLSearchParams();
+    if (pidMatch) qs.set("pid", pidMatch[1]!);
+    if (appName) qs.set("name", appName);
+    if (qs.toString()) {
+      resolvedSrc = `/api/surfaces/cua-desktop/icon?${qs.toString()}`;
+    }
+  } else if (!resolvedSrc && kind === "browser" && currentUrl) {
+    try {
+      const u = new URL(currentUrl);
+      if (u.protocol === "http:" || u.protocol === "https:") {
+        resolvedSrc = `${u.origin}/favicon.ico`;
+      }
+    } catch {
+      // ignore invalid url
+    }
+  }
+
+  const [imgFailed, setImgFailed] = useState(false);
+  useEffect(() => {
+    setImgFailed(false);
+  }, [resolvedSrc]);
+
+  if (resolvedSrc && !imgFailed) {
+    return (
+      <span
+        className={`surface-native-avatar surface-native-avatar-${size} ${
+          kind === "browser" ? "is-favicon" : ""
+        }`}
+        aria-hidden="true"
+      >
+        <img
+          src={resolvedSrc}
+          alt=""
+          className="surface-native-icon"
+          onError={() => setImgFailed(true)}
+        />
+      </span>
+    );
+  }
+
   return (
     <span className={`agent-avatar agent-avatar-${size} tone-${tone}`} aria-hidden="true">
       <SurfaceGlyph kind={kind} size={size === "sm" ? 13 : 15} />
@@ -118,12 +176,12 @@ export function SurfaceAvatar({
 }
 
 /**
- * Disbot Chinese Knot Brand Seal (中国结印章图标)
+ * Disbot Nested-Frame Brand Mark
  */
 export function DisbotLogoMark({ size = 24 }: { size?: number }) {
   return (
     <span className="disbot-mark" style={{ width: size, height: size }} aria-hidden="true">
-      <ChineseKnotGlyph size={Math.round(size * 0.78)} />
+      <DisbotFrameGlyph size={Math.round(size * 0.78)} />
     </span>
   );
 }

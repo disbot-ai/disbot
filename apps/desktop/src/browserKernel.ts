@@ -1,8 +1,11 @@
 import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import {
   BrowserWindow,
   Menu,
   WebContentsView,
+  app,
   clipboard,
   session,
   type MenuItemConstructorOptions,
@@ -34,6 +37,8 @@ export interface WebTabInfo {
   title: string;
   favicon?: string;
   isLoading: boolean;
+  /** True when the Chromium WebContentsView is awake/live in memory; false when persisted/sleeping on disk */
+  alive: boolean;
 }
 
 export interface WebViewLiveState {
@@ -49,7 +54,7 @@ export interface WebViewLiveState {
 
 export interface WebViewShortcutEvent {
   bindingId: string;
-  action: "focus_url" | "find" | "escape";
+  action: "focus_url" | "focus_composer" | "find" | "escape" | "close_surface";
 }
 
 export interface WebViewFindResult {
@@ -60,13 +65,25 @@ export interface WebViewFindResult {
 
 interface ManagedTab {
   tabId: string;
-  view: WebContentsView;
+  view: WebContentsView | null;
   url: string;
   title: string;
   favicon?: string;
   isLoading: boolean;
   canGoBack: boolean;
   canGoForward: boolean;
+}
+
+interface PersistedWebTab {
+  tabId: string;
+  url: string;
+  title: string;
+  favicon?: string;
+}
+
+interface PersistedWebSurface {
+  activeTabId: string;
+  tabs: PersistedWebTab[];
 }
 
 interface ManagedSurface {
@@ -79,6 +96,8 @@ interface ManagedSurface {
   zIndex: number;
   borderRadius: number;
   mountedTabId: string | null;
+  lastAppliedBoundsKey: string;
+  lastAppliedRadius: number;
 }
 
 function normalizeUrl(raw: string): string {
@@ -209,13 +228,16 @@ const SNAPSHOT_SCRIPT = `(() => {
 export class BrowserKernel {
   private surfaces = new Map<string, ManagedSurface>();
   private authWindows = new Map<string, BrowserWindow>();
+  private offscreenHostWin: BrowserWindow | null = null;
   private lastMountedOrderKey = "";
   private occluded = false;
   private userAgent = "";
   private activeBindingId: string | null = null;
   private lastShortcutTs = new Map<string, number>();
+  private sessionFilePath: string;
+  private saveTimer: ReturnType<typeof setTimeout> | null = null;
 
-  private consumeShortcut(key: string, windowMs = 120): boolean {
+  private consumeShortcut(key: string, windowMs = 60): boolean {
     const now = Date.now();
     const prev = this.lastShortcutTs.get(key) ?? 0;
     if (now - prev < windowMs) return false;
@@ -232,6 +254,86 @@ export class BrowserKernel {
     const ses = session.fromPartition(DISBOT_USER_PARTITION);
     this.userAgent = cleanChromeUserAgent(ses.getUserAgent());
     ses.setUserAgent(this.userAgent);
+    this.sessionFilePath = path.join(app.getPath("userData"), "disbot-web-sessions.json");
+    this.loadPersistedSessions();
+  }
+
+  private isTabAlive(tab: ManagedTab | undefined): tab is ManagedTab & { view: WebContentsView } {
+    return Boolean(tab && tab.view && !tab.view.webContents.isDestroyed());
+  }
+
+  private loadPersistedSessions(): void {
+    try {
+      if (!fs.existsSync(this.sessionFilePath)) return;
+      const raw = fs.readFileSync(this.sessionFilePath, "utf8");
+      const parsed = JSON.parse(raw) as Record<string, PersistedWebSurface>;
+      if (!parsed || typeof parsed !== "object") return;
+      for (const [bindingId, saved] of Object.entries(parsed)) {
+        if (!saved || !Array.isArray(saved.tabs) || saved.tabs.length === 0) continue;
+        const tabs: ManagedTab[] = saved.tabs.map((t) => ({
+          tabId: t.tabId || `tab_${crypto.randomUUID().slice(0, 8)}`,
+          view: null,
+          url: typeof t.url === "string" ? t.url : "",
+          title: typeof t.title === "string" && t.title ? t.title : "New Tab",
+          favicon: typeof t.favicon === "string" ? t.favicon : undefined,
+          isLoading: false,
+          canGoBack: false,
+          canGoForward: false,
+        }));
+        const activeTabId = tabs.some((t) => t.tabId === saved.activeTabId)
+          ? saved.activeTabId
+          : tabs[0]!.tabId;
+        this.surfaces.set(bindingId, {
+          bindingId,
+          tabs,
+          activeTabId,
+          closedUrls: [],
+          bounds: { x: 0, y: 0, width: 0, height: 0 },
+          visible: false,
+          zIndex: 1,
+          borderRadius: 0,
+          mountedTabId: null,
+          lastAppliedBoundsKey: "",
+          lastAppliedRadius: -1,
+        });
+      }
+    } catch {
+      // ignore corrupted session file
+    }
+  }
+
+  private saveSessionsNow(): void {
+    if (this.saveTimer) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
+    try {
+      const payload: Record<string, PersistedWebSurface> = {};
+      for (const [bindingId, surface] of this.surfaces.entries()) {
+        if (surface.tabs.length === 0) continue;
+        payload[bindingId] = {
+          activeTabId: surface.activeTabId,
+          tabs: surface.tabs.map((t) => ({
+            tabId: t.tabId,
+            url: t.url.startsWith("data:text/html") ? "" : t.url,
+            title: t.title || "New Tab",
+            favicon: t.favicon,
+          })),
+        };
+      }
+      fs.mkdirSync(path.dirname(this.sessionFilePath), { recursive: true });
+      fs.writeFileSync(this.sessionFilePath, JSON.stringify(payload, null, 2), "utf8");
+    } catch {
+      // ignore disk errors
+    }
+  }
+
+  private scheduleSaveSessions(): void {
+    if (this.saveTimer) clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => {
+      this.saveTimer = null;
+      this.saveSessionsNow();
+    }, 350);
   }
 
   getChromiumVersion(): string {
@@ -250,6 +352,7 @@ export class BrowserKernel {
         title: t.title || "New Tab",
         favicon: t.favicon,
         isLoading: t.isLoading,
+        alive: this.isTabAlive(t),
       })),
       url: displayUrl,
       title: active?.title || "New Tab",
@@ -259,8 +362,26 @@ export class BrowserKernel {
     };
   }
 
-  private emitSurface(surface: ManagedSurface): void {
+  private emitSurface(surface: ManagedSurface, flushNow = false): void {
+    if (flushNow) this.saveSessionsNow();
+    else this.scheduleSaveSessions();
     this.onStateChanged(this.buildState(surface));
+  }
+
+  /**
+   * Warm-restores the active tab of persisted surfaces on startup so tabs stay genuinely
+   * awake/live in the background (bright in sidebar, 0ms instant open without cold reload).
+   */
+  warmRestorePersistedTabs(maxSurfaces = 3): void {
+    let woken = 0;
+    for (const surface of this.surfaces.values()) {
+      if (woken >= maxSurfaces) break;
+      const active = this.getActiveTab(surface);
+      if (!active || this.isTabAlive(active)) continue;
+      if (!active.url || active.url === "about:blank") continue;
+      this.wakeTab(surface, active);
+      woken += 1;
+    }
   }
 
   private getActiveTab(surface: ManagedSurface): ManagedTab | undefined {
@@ -279,7 +400,7 @@ export class BrowserKernel {
   getFocusedOrActiveSurface(): ManagedSurface | null {
     for (const s of this.surfaces.values()) {
       const active = this.getActiveTab(s);
-      if (active && !active.view.webContents.isDestroyed() && active.view.webContents.isFocused()) {
+      if (this.isTabAlive(active) && active.view.webContents.isFocused()) {
         return s;
       }
     }
@@ -293,8 +414,12 @@ export class BrowserKernel {
     return visible[0] ?? null;
   }
 
-  private createTab(surface: ManagedSurface, targetUrl: string, focusAddress = false): ManagedTab {
-    const tabId = `tab_${crypto.randomUUID().slice(0, 8)}`;
+  private attachTabWebContents(
+    surface: ManagedSurface,
+    tab: ManagedTab,
+    targetUrl: string,
+    focusAddress = false,
+  ): WebContentsView {
     const view = new WebContentsView({
       webPreferences: {
         partition: DISBOT_USER_PARTITION,
@@ -305,23 +430,29 @@ export class BrowserKernel {
       },
     });
     view.setBackgroundColor("#0e0f13");
+    // Give newly created views a real viewport size immediately so agent snapshot/screenshot work even before UI mounts bounds
+    view.setBounds({
+      x: 0,
+      y: 0,
+      width: surface.bounds.width > 12 ? surface.bounds.width : 1280,
+      height: surface.bounds.height > 12 ? surface.bounds.height : 800,
+    });
     const wc = view.webContents;
     if (this.userAgent) wc.setUserAgent(this.userAgent);
 
     const isBlank = !targetUrl || targetUrl === "about:blank";
     const loadTarget = isBlank ? NEW_TAB_HTML : normalizeUrl(targetUrl);
 
-    const tab: ManagedTab = {
-      tabId,
-      view,
-      url: isBlank ? "" : loadTarget,
-      title: isBlank ? "New Tab" : "Loading...",
-      isLoading: !isBlank,
-      canGoBack: false,
-      canGoForward: false,
-    };
+    tab.view = view;
+    tab.url = isBlank ? "" : loadTarget;
+    tab.isLoading = !isBlank;
+    tab.canGoBack = false;
+    tab.canGoForward = false;
+    if (!tab.title || tab.title === "New Tab") {
+      tab.title = isBlank ? "New Tab" : "Loading...";
+    }
 
-    const refreshTabState = () => {
+    const refreshTabState = (flushNow = false) => {
       if (wc.isDestroyed()) return;
       const curUrl = wc.getURL();
       tab.url = curUrl.startsWith("data:text/html") ? "" : curUrl || tab.url;
@@ -329,14 +460,14 @@ export class BrowserKernel {
       tab.isLoading = wc.isLoading();
       tab.canGoBack = wc.navigationHistory.canGoBack();
       tab.canGoForward = wc.navigationHistory.canGoForward();
-      this.emitSurface(surface);
+      this.emitSurface(surface, flushNow);
     };
 
-    wc.on("did-start-loading", refreshTabState);
-    wc.on("did-stop-loading", refreshTabState);
-    wc.on("did-navigate", refreshTabState);
-    wc.on("did-navigate-in-page", refreshTabState);
-    wc.on("page-title-updated", refreshTabState);
+    wc.on("did-start-loading", () => refreshTabState(false));
+    wc.on("did-stop-loading", () => refreshTabState(true));
+    wc.on("did-navigate", () => refreshTabState(true));
+    wc.on("did-navigate-in-page", () => refreshTabState(true));
+    wc.on("page-title-updated", () => refreshTabState(false));
     wc.on("page-favicon-updated", (_e, favicons) => {
       tab.favicon = favicons[0];
       this.emitSurface(surface);
@@ -545,8 +676,6 @@ export class BrowserKernel {
       return { action: "deny" };
     });
 
-    surface.tabs.push(tab);
-    surface.activeTabId = tabId;
     void wc.loadURL(loadTarget).catch(() => {});
     this.reconcileNativeTree();
     this.emitSurface(surface);
@@ -558,7 +687,30 @@ export class BrowserKernel {
       }, 20);
     }
 
+    return view;
+  }
+
+  private createTab(surface: ManagedSurface, targetUrl: string, focusAddress = false): ManagedTab {
+    const tabId = `tab_${crypto.randomUUID().slice(0, 8)}`;
+    const isBlank = !targetUrl || targetUrl === "about:blank";
+    const tab: ManagedTab = {
+      tabId,
+      view: null,
+      url: isBlank ? "" : normalizeUrl(targetUrl),
+      title: isBlank ? "New Tab" : "Loading...",
+      isLoading: !isBlank,
+      canGoBack: false,
+      canGoForward: false,
+    };
+    surface.tabs.push(tab);
+    surface.activeTabId = tabId;
+    this.attachTabWebContents(surface, tab, targetUrl, focusAddress);
     return tab;
+  }
+
+  private wakeTab(surface: ManagedSurface, tab: ManagedTab): WebContentsView {
+    if (this.isTabAlive(tab)) return tab.view;
+    return this.attachTabWebContents(surface, tab, tab.url, false);
   }
 
   ensureView(bindingId: string, initialUrl?: string): { state: WebViewLiveState } {
@@ -574,6 +726,8 @@ export class BrowserKernel {
         zIndex: 1,
         borderRadius: 0,
         mountedTabId: null,
+        lastAppliedBoundsKey: "",
+        lastAppliedRadius: -1,
       };
       this.surfaces.set(bindingId, surface);
       this.createTab(surface, initialUrl || "https://github.com");
@@ -599,10 +753,15 @@ export class BrowserKernel {
     if (!surface) return null;
     if (!surface.tabs.some((t) => t.tabId === tabId)) return this.buildState(surface);
     surface.activeTabId = tabId;
-    this.reconcileNativeTree();
     const active = this.getActiveTab(surface);
-    if (active && !active.view.webContents.isDestroyed()) {
-      active.view.webContents.focus();
+    if (active) {
+      const view = this.wakeTab(surface, active);
+      this.reconcileNativeTree();
+      if (!view.webContents.isDestroyed()) {
+        view.webContents.focus();
+      }
+    } else {
+      this.reconcileNativeTree();
     }
     this.emitSurface(surface);
     return this.buildState(surface);
@@ -632,22 +791,30 @@ export class BrowserKernel {
         if (surface.closedUrls.length > 20) surface.closedUrls.shift();
       }
       const win = this.getMainWindow();
-      if (surface.mountedTabId === removed.tabId && win && !win.isDestroyed()) {
-        try {
-          win.contentView.removeChildView(removed.view);
-        } catch {
-          // ignore
+      if (removed.view) {
+        if (surface.mountedTabId === removed.tabId && win && !win.isDestroyed()) {
+          try {
+            win.contentView.removeChildView(removed.view);
+          } catch {
+            // ignore
+          }
+          surface.mountedTabId = null;
         }
-        surface.mountedTabId = null;
-      }
-      if (!removed.view.webContents.isDestroyed()) {
-        removed.view.webContents.close({ waitForBeforeUnload: false });
+        if (!removed.view.webContents.isDestroyed()) {
+          removed.view.webContents.close({ waitForBeforeUnload: false });
+        }
       }
     }
 
     if (surface.tabs.length === 0) {
-      // Keep the surface alive with a clean New Tab & focus URL bar
-      this.createTab(surface, "", true);
+      // Closing the last tab closes/hides the browser surface (matching Chrome / Arc Cmd+W behavior)
+      surface.activeTabId = "";
+      this.hideView(bindingId);
+      if (this.activeBindingId === bindingId) {
+        this.activeBindingId = null;
+      }
+      this.getMainWindow()?.webContents.focus();
+      this.onShortcut?.({ bindingId, action: "close_surface" });
     } else if (surface.activeTabId === targetId) {
       const next = surface.tabs[Math.min(idx, surface.tabs.length - 1)]!;
       surface.activeTabId = next.tabId;
@@ -681,7 +848,13 @@ export class BrowserKernel {
     surface.visible = payload.visible && surface.bounds.width > 12 && surface.bounds.height > 12;
     if (typeof payload.zIndex === "number") surface.zIndex = payload.zIndex;
     if (typeof payload.borderRadius === "number") surface.borderRadius = payload.borderRadius;
-    if (surface.visible) this.activeBindingId = surface.bindingId;
+    if (surface.visible) {
+      this.activeBindingId = surface.bindingId;
+      const active = this.getActiveTab(surface);
+      if (active && !this.isTabAlive(active)) {
+        this.wakeTab(surface, active);
+      }
+    }
     this.reconcileNativeTree();
     return this.buildState(surface);
   }
@@ -691,6 +864,24 @@ export class BrowserKernel {
     if (!surface) return;
     surface.visible = false;
     this.reconcileNativeTree();
+  }
+
+  /**
+   * Fast still of the currently painted active tab (no relayout / load wait), used as a
+   * DOM stand-in while a floating DOM layer overlaps the native view (prevents bleed-through).
+   */
+  async capturePreview(bindingId: string): Promise<string | null> {
+    const surface = this.surfaces.get(bindingId);
+    if (!surface) return null;
+    const active = this.getActiveTab(surface);
+    if (!this.isTabAlive(active)) return null;
+    try {
+      const image = await active.view.webContents.capturePage();
+      if (image.isEmpty()) return null;
+      return `data:image/jpeg;base64,${image.toJPEG(80).toString("base64")}`;
+    } catch {
+      return null;
+    }
   }
 
   setOccluded(occluded: boolean): void {
@@ -711,10 +902,12 @@ export class BrowserKernel {
         const isCurrentMounted = s.mountedTabId === tab.tabId;
         const shouldMountThis = shouldShow && tab.tabId === s.activeTabId;
         if (isCurrentMounted && !shouldMountThis) {
-          try {
-            root.removeChildView(tab.view);
-          } catch {
-            // ignore
+          if (tab.view) {
+            try {
+              root.removeChildView(tab.view);
+            } catch {
+              // ignore
+            }
           }
           s.mountedTabId = null;
         }
@@ -736,14 +929,24 @@ export class BrowserKernel {
 
     for (const s of visibleSurfaces) {
       const active = this.getActiveTab(s);
-      if (!active || active.view.webContents.isDestroyed()) continue;
+      if (!this.isTabAlive(active)) continue;
       if (needsReorder || s.mountedTabId !== active.tabId) {
         root.addChildView(active.view);
         s.mountedTabId = active.tabId;
+        s.lastAppliedBoundsKey = "";
+        s.lastAppliedRadius = -1;
       }
-      active.view.setBounds(s.bounds);
-      if (typeof active.view.setBorderRadius === "function") {
+      const boundsKey = `${s.bounds.x},${s.bounds.y},${s.bounds.width},${s.bounds.height}`;
+      if (s.lastAppliedBoundsKey !== boundsKey) {
+        active.view.setBounds(s.bounds);
+        s.lastAppliedBoundsKey = boundsKey;
+      }
+      if (
+        typeof active.view.setBorderRadius === "function" &&
+        s.lastAppliedRadius !== s.borderRadius
+      ) {
         active.view.setBorderRadius(s.borderRadius);
+        s.lastAppliedRadius = s.borderRadius;
       }
     }
   }
@@ -753,7 +956,44 @@ export class BrowserKernel {
     const surface = this.surfaces.get(bindingId)!;
     const active = this.getActiveTab(surface);
     if (active) {
-      await active.view.webContents.loadURL(normalizeUrl(url));
+      const view = this.wakeTab(surface, active);
+      if (!view.webContents.isDestroyed()) {
+        const wc = view.webContents;
+      const target = normalizeUrl(url);
+      try {
+        await wc.loadURL(target);
+      } catch (err) {
+        const code = (err as { code?: string; errno?: number })?.code;
+        const errno = (err as { errno?: number })?.errno;
+        // Normal HTTP/JS/OAuth redirects throw ERR_ABORTED (-3) in Electron; wait briefly for redirected load to settle
+        if (code === "ERR_ABORTED" || errno === -3) {
+          await new Promise<void>((resolve) => {
+            if (!wc.isLoading()) {
+              resolve();
+              return;
+            }
+            const timer = setTimeout(() => {
+              wc.removeListener("did-stop-loading", done);
+              resolve();
+            }, 5000);
+            const done = () => {
+              clearTimeout(timer);
+              resolve();
+            };
+            wc.once("did-stop-loading", done);
+          });
+        } else {
+          throw err;
+        }
+      }
+      if (!wc.isDestroyed()) {
+        const curUrl = wc.getURL();
+        active.url = curUrl.startsWith("data:text/html") ? "" : curUrl || active.url;
+        active.title = wc.getTitle() || active.url || "New Tab";
+        active.isLoading = wc.isLoading();
+        this.emitSurface(surface);
+      }
+      }
     }
     return this.buildState(surface);
   }
@@ -775,7 +1015,7 @@ export class BrowserKernel {
     const surface = this.surfaces.get(bindingId)!;
     const active = this.getActiveTab(surface);
     if (!active) return this.buildState(surface);
-    const wc = active.view.webContents;
+    const wc = this.wakeTab(surface, active).webContents;
 
     if (type === "back" && wc.navigationHistory.canGoBack()) {
       wc.navigationHistory.goBack();
@@ -807,7 +1047,7 @@ export class BrowserKernel {
   ): void {
     const surface = this.surfaces.get(bindingId);
     const active = surface ? this.getActiveTab(surface) : undefined;
-    if (!active || active.view.webContents.isDestroyed()) return;
+    if (!this.isTabAlive(active)) return;
     if (!text) {
       active.view.webContents.stopFindInPage("clearSelection");
       this.onFindResult?.({ bindingId, activeMatchOrdinal: 0, matches: 0 });
@@ -822,7 +1062,7 @@ export class BrowserKernel {
   stopFindInPage(bindingId: string): void {
     const surface = this.surfaces.get(bindingId);
     const active = surface ? this.getActiveTab(surface) : undefined;
-    if (!active || active.view.webContents.isDestroyed()) return;
+    if (!this.isTabAlive(active)) return;
     active.view.webContents.stopFindInPage("clearSelection");
     this.onFindResult?.({ bindingId, activeMatchOrdinal: 0, matches: 0 });
   }
@@ -839,7 +1079,7 @@ export class BrowserKernel {
     const surface = this.surfaces.get(bindingId)!;
     const active = this.getActiveTab(surface);
     if (!active) return;
-    const wc = active.view.webContents;
+    const wc = this.wakeTab(surface, active).webContents;
     const width = Math.max(1, surface.bounds.width || 1280);
     const height = Math.max(1, surface.bounds.height || 800);
 
@@ -888,7 +1128,7 @@ export class BrowserKernel {
     const surface = this.surfaces.get(bindingId)!;
     const active = this.getActiveTab(surface);
     if (!active) return;
-    const wc = active.view.webContents;
+    const wc = this.wakeTab(surface, active).webContents;
     wc.focus();
     if (event.type === "text" && event.text) {
       await wc.insertText(event.text);
@@ -903,6 +1143,106 @@ export class BrowserKernel {
     }
   }
 
+  private async waitForLoadSettle(wc: Electron.WebContents, timeoutMs = 6000): Promise<void> {
+    if (wc.isDestroyed() || !wc.isLoading()) return;
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(() => {
+        wc.removeListener("did-stop-loading", done);
+        wc.removeListener("did-fail-load", done);
+        resolve();
+      }, timeoutMs);
+      const done = () => {
+        clearTimeout(timer);
+        wc.removeListener("did-stop-loading", done);
+        wc.removeListener("did-fail-load", done);
+        resolve();
+      };
+      wc.once("did-stop-loading", done);
+      wc.once("did-fail-load", done);
+    });
+  }
+
+  private async withLaidOutView<T>(
+    surface: ManagedSurface,
+    active: ManagedTab,
+    fn: () => Promise<T>,
+  ): Promise<T> {
+    if (surface.mountedTabId === active.tabId && surface.bounds.width > 12 && surface.bounds.height > 12) {
+      return fn();
+    }
+    // Give React's IntentSurfacePopover a short window to mount live bounds if opening in foreground
+    const deadline = Date.now() + 450;
+    while (Date.now() < deadline) {
+      if (surface.mountedTabId === active.tabId && surface.bounds.width > 12 && surface.bounds.height > 12) {
+        return fn();
+      }
+      await new Promise((r) => setTimeout(r, 75));
+    }
+    const hostWin = this.getOrCreateOffscreenHost();
+    if (!hostWin || hostWin.isDestroyed() || !this.isTabAlive(active)) {
+      return fn();
+    }
+    // Temporarily attach to a hidden 1280x800 offscreen BrowserWindow so Chromium lays out DOM & paints pixels
+    let tempMounted = false;
+    try {
+      hostWin.contentView.addChildView(active.view);
+      active.view.setBounds({ x: 0, y: 0, width: 1280, height: 800 });
+      tempMounted = true;
+      await new Promise((r) => setTimeout(r, 180));
+      return await fn();
+    } finally {
+      if (tempMounted) {
+        try {
+          if (!hostWin.isDestroyed()) hostWin.contentView.removeChildView(active.view);
+        } catch {
+          // ignore
+        }
+        this.lastMountedOrderKey = "";
+        this.reconcileNativeTree();
+      }
+    }
+  }
+
+  private getOrCreateOffscreenHost(): BrowserWindow | null {
+    if (this.offscreenHostWin && !this.offscreenHostWin.isDestroyed()) {
+      return this.offscreenHostWin;
+    }
+    this.offscreenHostWin = new BrowserWindow({
+      show: false,
+      width: 1280,
+      height: 800,
+      useContentSize: true,
+      skipTaskbar: true,
+      focusable: false,
+      webPreferences: {
+        backgroundThrottling: false,
+      },
+    });
+    return this.offscreenHostWin;
+  }
+
+  async ensureViewReady(bindingId: string, initialUrl?: string): Promise<{ state: WebViewLiveState }> {
+    const res = this.ensureView(bindingId, initialUrl);
+    const surface = this.surfaces.get(bindingId);
+    const active = surface ? this.getActiveTab(surface) : undefined;
+    if (surface && active) {
+      const view = this.wakeTab(surface, active);
+      if (!view.webContents.isDestroyed()) {
+        await this.waitForLoadSettle(view.webContents, 6000);
+        const wc = view.webContents;
+        if (!wc.isDestroyed()) {
+          const curUrl = wc.getURL();
+          active.url = curUrl.startsWith("data:text/html") ? "" : curUrl || active.url;
+          active.title = wc.getTitle() || active.url || "New Tab";
+          active.isLoading = wc.isLoading();
+          this.emitSurface(surface);
+        }
+        return { state: this.buildState(surface) };
+      }
+    }
+    return res;
+  }
+
   async captureSnapshot(bindingId: string): Promise<SurfaceSnapshot> {
     this.ensureView(bindingId);
     const surface = this.surfaces.get(bindingId)!;
@@ -910,11 +1250,15 @@ export class BrowserKernel {
     if (!active) {
       return { bindingId, kind: "browser", title: "Web", url: "", treeText: "", ts: Date.now() };
     }
-    const data = (await active.view.webContents.executeJavaScript(SNAPSHOT_SCRIPT, true)) as {
-      title?: string;
-      url?: string;
-      treeText?: string;
-    };
+    const view = this.wakeTab(surface, active);
+    await this.waitForLoadSettle(view.webContents, 4000);
+    const data = await this.withLaidOutView(surface, active, async () => {
+      return (await view.webContents.executeJavaScript(SNAPSHOT_SCRIPT, true)) as {
+        title?: string;
+        url?: string;
+        treeText?: string;
+      };
+    });
     return {
       bindingId,
       kind: "browser",
@@ -936,7 +1280,11 @@ export class BrowserKernel {
     this.ensureView(bindingId);
     const surface = this.surfaces.get(bindingId)!;
     const active = this.getActiveTab(surface)!;
-    const image = await active.view.webContents.capturePage();
+    const view = this.wakeTab(surface, active);
+    await this.waitForLoadSettle(view.webContents, 4000);
+    const image = await this.withLaidOutView(surface, active, async () => {
+      return view.webContents.capturePage();
+    });
     const size = image.getSize();
     return {
       mimeType: "image/jpeg",
@@ -948,23 +1296,26 @@ export class BrowserKernel {
     };
   }
 
-  destroyView(bindingId: string): void {
+  destroyView(bindingId: string, persistRemoval = true): void {
     const surface = this.surfaces.get(bindingId);
     if (!surface) return;
     const win = this.getMainWindow();
     for (const tab of surface.tabs) {
-      if (surface.mountedTabId === tab.tabId && win && !win.isDestroyed()) {
-        try {
-          win.contentView.removeChildView(tab.view);
-        } catch {
-          // ignore
+      if (tab.view) {
+        if (surface.mountedTabId === tab.tabId && win && !win.isDestroyed()) {
+          try {
+            win.contentView.removeChildView(tab.view);
+          } catch {
+            // ignore
+          }
         }
-      }
-      if (!tab.view.webContents.isDestroyed()) {
-        tab.view.webContents.close({ waitForBeforeUnload: false });
+        if (!tab.view.webContents.isDestroyed()) {
+          tab.view.webContents.close({ waitForBeforeUnload: false });
+        }
       }
     }
     this.surfaces.delete(bindingId);
+    if (persistRemoval) this.scheduleSaveSessions();
   }
 
   /**
@@ -1045,11 +1396,22 @@ export class BrowserKernel {
   }
 
   destroyAll(): void {
+    // Persist all open tabs & flush cookies to disk before shutting down WebContentsViews
+    this.saveSessionsNow();
+    try {
+      void session.fromPartition(DISBOT_USER_PARTITION).cookies.flushStore();
+    } catch {
+      // ignore
+    }
     for (const id of [...this.authWindows.keys()]) {
       this.closeAuthWindow(id);
     }
     for (const id of [...this.surfaces.keys()]) {
-      this.destroyView(id);
+      this.destroyView(id, false);
     }
+    if (this.offscreenHostWin && !this.offscreenHostWin.isDestroyed()) {
+      this.offscreenHostWin.destroy();
+    }
+    this.offscreenHostWin = null;
   }
 }

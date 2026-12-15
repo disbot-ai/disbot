@@ -342,7 +342,7 @@ export class PilotDb {
     const now = Date.now();
     this.db
       .prepare(
-        `INSERT INTO approvals (id, thread_id, turn_id, kind, title, detail, status, created_at)
+        `INSERT OR REPLACE INTO approvals (id, thread_id, turn_id, kind, title, detail, status, created_at)
          VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)`,
       )
       .run(input.id, input.threadId, input.turnId, input.kind, input.title, input.detail, now);
@@ -370,6 +370,66 @@ export class PilotDb {
           .prepare(`SELECT * FROM approvals WHERE status = 'pending' ORDER BY created_at ASC`)
           .all() as Array<Record<string, unknown>>);
     return rows.map((r) => this.mapApprovalRow(r));
+  }
+
+  /** Find any unclosed turn.started and unclosed tool.started in a thread's event log */
+  findUnclosedTurnState(threadId: string): { turnId: string | null; unclosedToolIds: string[] } {
+    const events = this.listEvents(threadId, 300);
+    let openTurnId: string | null = null;
+    const openTools = new Map<string, string>(); // toolId -> turnId
+    for (const stored of events) {
+      const ev = stored.event;
+      if (ev.type === "turn.started") {
+        openTurnId = ev.turnId;
+        openTools.clear();
+      } else if (ev.type === "turn.completed" || ev.type === "turn.failed") {
+        if (!openTurnId || ev.turnId === openTurnId) {
+          openTurnId = null;
+          openTools.clear();
+        }
+      } else if (ev.type === "tool.started") {
+        if (ev.toolId) openTools.set(ev.toolId, ev.turnId);
+      } else if (ev.type === "tool.completed") {
+        if (ev.toolId) openTools.delete(ev.toolId);
+      }
+    }
+    return {
+      turnId: openTurnId,
+      unclosedToolIds: Array.from(openTools.keys()),
+    };
+  }
+
+  /** Clear orphaned approvals, live statuses, and unclosed turn/tool logs left behind on boot */
+  resetOrphanedRunState(): void {
+    this.db.prepare(`UPDATE approvals SET status = 'denied' WHERE status = 'pending'`).run();
+    this.db
+      .prepare(
+        `UPDATE threads SET status = 'idle' WHERE status IN ('running', 'waiting_approval', 'waiting_human_surface')`,
+      )
+      .run();
+    const threads = this.listThreads();
+    for (const t of threads) {
+      const unclosed = this.findUnclosedTurnState(t.id);
+      if (unclosed.turnId || unclosed.unclosedToolIds.length > 0) {
+        const turnId = unclosed.turnId ?? "interrupted";
+        for (const toolId of unclosed.unclosedToolIds) {
+          this.appendEvent(t.id, {
+            type: "tool.completed",
+            turnId,
+            toolId,
+            ok: false,
+            outputSummary: "已中止（服务重启）",
+          });
+        }
+        if (unclosed.turnId) {
+          this.appendEvent(t.id, {
+            type: "turn.completed",
+            turnId: unclosed.turnId,
+            summary: "已中止（服务重启）",
+          });
+        }
+      }
+    }
   }
 
   upsertSurfaceBinding(binding: SurfaceBinding): void {

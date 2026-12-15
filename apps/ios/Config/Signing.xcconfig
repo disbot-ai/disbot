@@ -1,0 +1,5 @@
+// Disbot iOS Signing Configuration (open-source safe)
+// To sign locally without editing the Xcode project, create a gitignored
+// Config/LocalSigning.xcconfig containing:
+//   DEVELOPMENT_TEAM = YOUR_APPLE_TEAM_ID
+#include? "LocalSigning.xcconfig"

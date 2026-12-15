@@ -1,7 +1,44 @@
+# Dependencies & package manager artifacts
 node_modules/
+.pnpm-store/
+
+# Build outputs & packaged releases
 dist/
+build/
+release/
+staged-resources/
+*.tsbuildinfo
+
+# Local runtime state & databases
 .pilot/
 *.db
 *.db-wal
 *.db-shm
+*.log
+
+# Secrets, signing, identities & environment files
+.env
+.env.*
+!.env.example
+*Identity*.plist
+*.p12
+*.cer
+*.mobileprovision
+*.pem
+*.key
+apps/ios/Config/LocalSigning.xcconfig
+
+# Native / Python / iOS build artifacts & binaries
+apps/daemon/native/phone-wifi/.venv/
+apps/daemon/native/bin/
+apps/daemon/native/phone-runner/prebuilt/
+apps/daemon/native/phone-consumer-hid/bin/
+**/__pycache__/
+*.pyc
+DerivedData/
+**/xcuserdata/
+*.xcresult
+
+# OS clutter
 .DS_Store
+Thumbs.db

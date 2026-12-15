@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import type {
   ApprovalDecision,
   ApprovalRequest,
@@ -6,8 +7,9 @@ import type {
   WorkspaceDiff,
 } from "@pilot/contracts";
 import { AgentAvatar, threadAvatarTone } from "./AgentAvatar.js";
+import { ApprovalCard } from "./ApprovalCard.js";
 import { DiffReviewPane } from "./DiffReviewPane.js";
-import { AlertIcon, GitDiffIcon, InboxIcon, SidebarRightIcon } from "./Icons.js";
+import { GitDiffIcon, InboxIcon, SidebarRightIcon } from "./Icons.js";
 
 export type RightDrawerTab = "inbox" | "diff";
 
@@ -20,6 +22,8 @@ interface RightDrawerProps {
   threadsById: Map<string, Thread>;
   focusedThread: Thread | null;
   focusedDiff: WorkspaceDiff | null;
+  inboxPulseTick?: number;
+  latestApprovalId?: string | null;
   onResolveApproval: (id: string, decision: ApprovalDecision) => Promise<void>;
   onOpenThread: (threadId: string) => void;
   onPopDiffToPane: (threadId: string) => void;
@@ -42,6 +46,8 @@ export function RightDrawer({
   threadsById,
   focusedThread,
   focusedDiff,
+  inboxPulseTick = 0,
+  latestApprovalId = null,
   onResolveApproval,
   onOpenThread,
   onPopDiffToPane,
@@ -50,22 +56,40 @@ export function RightDrawer({
   onCommit,
   onMergeWorktree,
 }: RightDrawerProps) {
+  const [inboxPulsing, setInboxPulsing] = useState(false);
+
+  useEffect(() => {
+    if (inboxPulseTick <= 0) return;
+    setInboxPulsing(true);
+    const timer = window.setTimeout(() => setInboxPulsing(false), 1800);
+    return () => window.clearTimeout(timer);
+  }, [inboxPulseTick]);
+
   const inboxTotal = approvals.length + reviewThreads.length;
   const diffCount = focusedDiff?.files.length ?? 0;
 
   return (
-    <aside className="right-drawer">
+    <aside className={`right-drawer ${inboxPulsing ? "is-pulsing" : ""}`}>
       <div className="right-drawer-head">
         <div className="intent-seg">
           <button
             type="button"
-            className={`intent-seg-item ${activeTab === "inbox" ? "active" : ""}`}
+            className={`intent-seg-item ${activeTab === "inbox" ? "active" : ""} ${inboxPulsing ? "inbox-tab-pulsing" : ""}`}
             style={{ height: 30, padding: "0 12px" }}
             onClick={() => onChangeTab("inbox")}
           >
-            <InboxIcon size={14} />
+            <span className={`inbox-icon-wrap ${inboxPulsing ? "is-nudging" : ""}`}>
+              <InboxIcon size={14} />
+            </span>
             <span>Inbox</span>
-            {inboxTotal > 0 && <span className="count-pill">{inboxTotal}</span>}
+            {inboxTotal > 0 && (
+              <span
+                className={`count-pill ${approvals.length > 0 ? "count-pill-attention" : ""} ${inboxPulsing ? "badge-pop" : ""}`}
+              >
+                {inboxTotal}
+                {approvals.length > 0 && <span className="badge-ping-ring" aria-hidden="true" />}
+              </span>
+            )}
           </button>
 
           <button
@@ -124,105 +148,23 @@ export function RightDrawer({
             ) : (
               <>
                 {approvals.length > 0 && (
-                  <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                    <span
-                      style={{
-                        fontSize: 13,
-                        fontWeight: 600,
-                        color: "var(--text-3)",
-                      }}
-                    >
-                      等待审批与接管
-                    </span>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                    <div className="inbox-section-head">
+                      <span className="inbox-section-title">等待审批与接管</span>
+                      {inboxPulsing && <span className="inbox-new-tag">新权限</span>}
+                    </div>
                     {approvals.map((ap) => {
                       const t = threadsById.get(ap.threadId);
                       return (
-                        <div
+                        <ApprovalCard
                           key={ap.id}
-                          style={{
-                            padding: 14,
-                            borderRadius: "var(--r-md)",
-                            background: "var(--grad-card)",
-                            border: "1px solid var(--border)",
-                            display: "flex",
-                            flexDirection: "column",
-                            gap: 8,
-                          }}
-                        >
-                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                            <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-                              <span className="agent-avatar agent-avatar-sm tone-attention" aria-hidden="true">
-                                <AlertIcon size={14} />
-                              </span>
-                              <strong style={{ fontSize: 15, color: "var(--text)" }}>{ap.title}</strong>
-                            </div>
-                            <button
-                              type="button"
-                              className="btn btn-ghost btn-sm"
-                              onClick={() => onOpenThread(ap.threadId)}
-                            >
-                              查看
-                            </button>
-                          </div>
-                          {t && (
-                            <div style={{ fontSize: 13, color: "var(--text-3)", marginTop: -4 }}>
-                              {t.title}
-                            </div>
-                          )}
-                          <pre
-                            style={{
-                              margin: 0,
-                              padding: "8px 10px",
-                              borderRadius: "var(--r-sm)",
-                              border: "1px solid var(--border-subtle)",
-                              background: "var(--bg)",
-                              fontFamily: "var(--mono)",
-                              fontSize: 13,
-                              color: "var(--text-body)",
-                              maxHeight: 120,
-                              overflow: "auto",
-                              whiteSpace: "pre-wrap",
-                              wordBreak: "break-word",
-                            }}
-                          >
-                            {ap.detail}
-                          </pre>
-                          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                            {ap.kind === "surface_handoff" ? (
-                              <button
-                                type="button"
-                                className="btn btn-primary btn-sm"
-                                onClick={() => onResolveApproval(ap.id, "approve")}
-                              >
-                                已完成 · 交还 Agent
-                              </button>
-                            ) : (
-                              <>
-                                <button
-                                  type="button"
-                                  className="btn btn-primary btn-sm"
-                                  onClick={() => onResolveApproval(ap.id, "approve")}
-                                >
-                                  允许
-                                </button>
-                                <button
-                                  type="button"
-                                  className="btn btn-sm"
-                                  onClick={() => onResolveApproval(ap.id, "approve_session")}
-                                >
-                                  本会话允许
-                                </button>
-                                <button
-                                  type="button"
-                                  className="btn btn-danger btn-sm"
-                                  onClick={() => onResolveApproval(ap.id, "deny")}
-                                >
-                                  拒绝
-                                </button>
-                              </>
-                            )}
-                          </div>
-                        </div>
+                          approval={ap}
+                          variant="inbox"
+                          thread={t}
+                          isHighlighted={ap.id === latestApprovalId}
+                          onResolve={onResolveApproval}
+                          onOpenThread={onOpenThread}
+                        />
                       );
                     })}
                   </div>

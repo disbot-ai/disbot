@@ -1,0 +1,573 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		C2B3DE0B045171C1FFC344DC /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2940D849F8E07D3A6DD634C6 /* main.swift */; };
+		04031BE93046660BA6333CBC /* AWDLConsumerClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6C60BB01CCCFFBCBCDDBCF7 /* AWDLConsumerClient.swift */; };
+		B1E49A1C2D3F405162738495 /* BLEInAppPairer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1E49A1C2D3F405162738496 /* BLEInAppPairer.swift */; };
+		LA0100010000000000000001 /* DisbotLiveActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = LA0200010000000000000001 /* DisbotLiveActivityAttributes.swift */; };
+		LA0100020000000000000001 /* DisbotLiveActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = LA0200010000000000000001 /* DisbotLiveActivityAttributes.swift */; };
+		LA0100030000000000000001 /* DisbotLiveActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = LA0200010000000000000001 /* DisbotLiveActivityAttributes.swift */; };
+		LA0100040000000000000001 /* DisbotLiveStatusCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = LA0200020000000000000001 /* DisbotLiveStatusCoordinator.swift */; };
+		LA0100050000000000000001 /* DisbotLiveActivityWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = LA0200030000000000000001 /* DisbotLiveActivityWidget.swift */; };
+		LA0100060000000000000001 /* DisbotLiveActivity.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = LA0200050000000000000001 /* DisbotLiveActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		DA7C51C06F87329426A7213C /* DisbotStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9893CA49CDE847FE4B8C1997 /* DisbotStore.swift */; };
+		22C674FFFE3C857320746E26 /* MacScreenPiPController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C026E92E0FEA29A9540B0CDF /* MacScreenPiPController.swift */; };
+		A8CC15B8E2F62B1BD38697EC /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08A9498EEC3A9469473C4F58 /* Models.swift */; };
+		6CF722E628C3E7415C1E34CE /* ChatDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DDD8858365725F9AC6C799C /* ChatDetailView.swift */; };
+		81F78529FB807D6BB2A02BB4 /* ConsumerControlTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C1432E9415CEFF9778B64AA /* ConsumerControlTabView.swift */; };
+		C4B7FE3B033078E67FF6EB8B /* DesignSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9630DA775B1160AA52B373CF /* DesignSystem.swift */; };
+		F5ABD6792B6C420C3F4F314C /* InboxTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2E6156C7DD9C344497BD4CB /* InboxTabView.swift */; };
+		78477A01163C76F3013B71DE /* MacRemoteTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CD90F59B6F8A006790B3204 /* MacRemoteTabView.swift */; };
+		C40715CE9C4F66C357599695 /* PairingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C96CE5ABCB0E97715ABE1A40 /* PairingView.swift */; };
+		F2BD36D93122D747A77968E9 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABDE35B0F75273C04242D0F9 /* RootView.swift */; };
+		27853BE6DDE0030085E78817 /* ThreadsTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDFB8E358FF46B748D00BC74 /* ThreadsTabView.swift */; };
+		B8B0C0F2FA3307B31D72605C /* SampleHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 741BFAA20B00D39E9951853E /* SampleHandler.swift */; };
+		79271FE716EA5C9F89126A77 /* AppIcon-1024.png in Resources */ = {isa = PBXBuildFile; fileRef = 6EF2277E95F298594236A5E7 /* AppIcon-1024.png */; };
+		6A2B02EC5845A74F9AAB9CC9 /* AppIcon-120.png in Resources */ = {isa = PBXBuildFile; fileRef = 35C8B90979EA63E3F4DC19AA /* AppIcon-120.png */; };
+		90E2D080BCF3D0F9D7C7A236 /* AppIcon-180.png in Resources */ = {isa = PBXBuildFile; fileRef = ED690E0758914C704D661C26 /* AppIcon-180.png */; };
+		2326D626587CC79A9780411A /* AppIcon60x60@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = B2796194D66A4592F7ED7073 /* AppIcon60x60@2x.png */; };
+		90D9A96D9B750F45CD3EE4C6 /* AppIcon60x60@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = CED262CECBD61EED212257EC /* AppIcon60x60@3x.png */; };
+		F6599648E5B608257E5D0A79 /* DisbotBroadcast.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 6885C64BD404814ED46843BC /* DisbotBroadcast.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		6332FA84B7BDEC43CA23DF4F /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 46F86FAA6BBF9AC94A7E4595 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 320852F14CF41BDD1927DBD0;
+			remoteInfo = DisbotBroadcast;
+		};
+		LA0300010000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 46F86FAA6BBF9AC94A7E4595 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = LA0700010000000000000001;
+			remoteInfo = DisbotLiveActivity;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		0B45A4956EB4086F3AB39308 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				F6599648E5B608257E5D0A79 /* DisbotBroadcast.appex in Embed Foundation Extensions */,
+				LA0100060000000000000001 /* DisbotLiveActivity.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		2940D849F8E07D3A6DD634C6 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "main.swift"; path = "Sources/AppEntry/main.swift"; sourceTree = "<group>"; };
+		E6C60BB01CCCFFBCBCDDBCF7 /* AWDLConsumerClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AWDLConsumerClient.swift"; path = "Sources/Core/AWDLConsumerClient.swift"; sourceTree = "<group>"; };
+		B1E49A1C2D3F405162738496 /* BLEInAppPairer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "BLEInAppPairer.swift"; path = "Sources/Core/BLEInAppPairer.swift"; sourceTree = "<group>"; };
+		LA0200010000000000000001 /* DisbotLiveActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DisbotLiveActivityAttributes.swift"; path = "Sources/Core/DisbotLiveActivityAttributes.swift"; sourceTree = "<group>"; };
+		LA0200020000000000000001 /* DisbotLiveStatusCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DisbotLiveStatusCoordinator.swift"; path = "Sources/Core/DisbotLiveStatusCoordinator.swift"; sourceTree = "<group>"; };
+		LA0200030000000000000001 /* DisbotLiveActivityWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DisbotLiveActivityWidget.swift"; path = "LiveActivityExtension/DisbotLiveActivityWidget.swift"; sourceTree = "<group>"; };
+		LA0200040000000000000001 /* Info-LiveActivityExtension.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = "Info-LiveActivityExtension.plist"; path = "Config/Info-LiveActivityExtension.plist"; sourceTree = "<group>"; };
+		LA0200050000000000000001 /* DisbotLiveActivity.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = DisbotLiveActivity.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		9893CA49CDE847FE4B8C1997 /* DisbotStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DisbotStore.swift"; path = "Sources/Core/DisbotStore.swift"; sourceTree = "<group>"; };
+		C026E92E0FEA29A9540B0CDF /* MacScreenPiPController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "MacScreenPiPController.swift"; path = "Sources/Core/MacScreenPiPController.swift"; sourceTree = "<group>"; };
+		08A9498EEC3A9469473C4F58 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "Models.swift"; path = "Sources/Core/Models.swift"; sourceTree = "<group>"; };
+		5DDD8858365725F9AC6C799C /* ChatDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ChatDetailView.swift"; path = "Sources/Views/ChatDetailView.swift"; sourceTree = "<group>"; };
+		2C1432E9415CEFF9778B64AA /* ConsumerControlTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ConsumerControlTabView.swift"; path = "Sources/Views/ConsumerControlTabView.swift"; sourceTree = "<group>"; };
+		9630DA775B1160AA52B373CF /* DesignSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DesignSystem.swift"; path = "Sources/Views/DesignSystem.swift"; sourceTree = "<group>"; };
+		E2E6156C7DD9C344497BD4CB /* InboxTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "InboxTabView.swift"; path = "Sources/Views/InboxTabView.swift"; sourceTree = "<group>"; };
+		8CD90F59B6F8A006790B3204 /* MacRemoteTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "MacRemoteTabView.swift"; path = "Sources/Views/MacRemoteTabView.swift"; sourceTree = "<group>"; };
+		C96CE5ABCB0E97715ABE1A40 /* PairingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PairingView.swift"; path = "Sources/Views/PairingView.swift"; sourceTree = "<group>"; };
+		ABDE35B0F75273C04242D0F9 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "RootView.swift"; path = "Sources/Views/RootView.swift"; sourceTree = "<group>"; };
+		BDFB8E358FF46B748D00BC74 /* ThreadsTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ThreadsTabView.swift"; path = "Sources/Views/ThreadsTabView.swift"; sourceTree = "<group>"; };
+		741BFAA20B00D39E9951853E /* SampleHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SampleHandler.swift"; path = "BroadcastExtension/SampleHandler.swift"; sourceTree = "<group>"; };
+		6EF2277E95F298594236A5E7 /* AppIcon-1024.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = "AppIcon-1024.png"; path = "Resources/AppIcon-1024.png"; sourceTree = "<group>"; };
+		35C8B90979EA63E3F4DC19AA /* AppIcon-120.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = "AppIcon-120.png"; path = "Resources/AppIcon-120.png"; sourceTree = "<group>"; };
+		ED690E0758914C704D661C26 /* AppIcon-180.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = "AppIcon-180.png"; path = "Resources/AppIcon-180.png"; sourceTree = "<group>"; };
+		B2796194D66A4592F7ED7073 /* AppIcon60x60@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = "AppIcon60x60@2x.png"; path = "Resources/AppIcon60x60@2x.png"; sourceTree = "<group>"; };
+		CED262CECBD61EED212257EC /* AppIcon60x60@3x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = "AppIcon60x60@3x.png"; path = "Resources/AppIcon60x60@3x.png"; sourceTree = "<group>"; };
+		25B9C983DCC54E9CD0CD87F3 /* Info-App.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = "Info-App.plist"; path = "Config/Info-App.plist"; sourceTree = "<group>"; };
+		87185C4A5DF891C7B91814E4 /* Info-BroadcastExtension.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = "Info-BroadcastExtension.plist"; path = "Config/Info-BroadcastExtension.plist"; sourceTree = "<group>"; };
+		LA0200060000000000000001 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = "Signing.xcconfig"; path = "Config/Signing.xcconfig"; sourceTree = "<group>"; };
+		A6F7AD4CFAD5548933155809 /* Disbot.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Disbot.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		6885C64BD404814ED46843BC /* DisbotBroadcast.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = DisbotBroadcast.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		EF4514EEB7D017B9291846EE /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		459542813EB6ED90B1933E75 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		LA0400010000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		518DA81DB9B99529C0C0AEBE = {
+			isa = PBXGroup;
+			children = (
+				DA3EB179D6EE613492F299B1 /* Core */,
+				29AC9F3F890EAF73DB9E7C81 /* Views */,
+				A4485DA8984401F26ECFB33D /* AppEntry */,
+				DB327C33F92CA665BC172BE0 /* BroadcastExtension */,
+				LA0500010000000000000001 /* LiveActivityExtension */,
+				401E5B985621ECD6CC67DF6E /* Resources */,
+				9567E686749BE1F67188D39D /* Config */,
+				547D009064F7C3F13BEF3460 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		DA3EB179D6EE613492F299B1 /* Core */ = {
+			isa = PBXGroup;
+			children = (
+				E6C60BB01CCCFFBCBCDDBCF7 /* AWDLConsumerClient.swift */,
+				B1E49A1C2D3F405162738496 /* BLEInAppPairer.swift */,
+				LA0200010000000000000001 /* DisbotLiveActivityAttributes.swift */,
+				LA0200020000000000000001 /* DisbotLiveStatusCoordinator.swift */,
+				9893CA49CDE847FE4B8C1997 /* DisbotStore.swift */,
+				C026E92E0FEA29A9540B0CDF /* MacScreenPiPController.swift */,
+				08A9498EEC3A9469473C4F58 /* Models.swift */,
+			);
+			name = Core;
+			sourceTree = "<group>";
+		};
+		29AC9F3F890EAF73DB9E7C81 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				5DDD8858365725F9AC6C799C /* ChatDetailView.swift */,
+				2C1432E9415CEFF9778B64AA /* ConsumerControlTabView.swift */,
+				9630DA775B1160AA52B373CF /* DesignSystem.swift */,
+				E2E6156C7DD9C344497BD4CB /* InboxTabView.swift */,
+				8CD90F59B6F8A006790B3204 /* MacRemoteTabView.swift */,
+				C96CE5ABCB0E97715ABE1A40 /* PairingView.swift */,
+				ABDE35B0F75273C04242D0F9 /* RootView.swift */,
+				BDFB8E358FF46B748D00BC74 /* ThreadsTabView.swift */,
+			);
+			name = Views;
+			sourceTree = "<group>";
+		};
+		A4485DA8984401F26ECFB33D /* AppEntry */ = {
+			isa = PBXGroup;
+			children = (
+				2940D849F8E07D3A6DD634C6 /* main.swift */,
+			);
+			name = AppEntry;
+			sourceTree = "<group>";
+		};
+		DB327C33F92CA665BC172BE0 /* BroadcastExtension */ = {
+			isa = PBXGroup;
+			children = (
+				741BFAA20B00D39E9951853E /* SampleHandler.swift */,
+			);
+			name = BroadcastExtension;
+			sourceTree = "<group>";
+		};
+		LA0500010000000000000001 /* LiveActivityExtension */ = {
+			isa = PBXGroup;
+			children = (
+				LA0200030000000000000001 /* DisbotLiveActivityWidget.swift */,
+			);
+			name = LiveActivityExtension;
+			sourceTree = "<group>";
+		};
+		401E5B985621ECD6CC67DF6E /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				6EF2277E95F298594236A5E7 /* AppIcon-1024.png */,
+				35C8B90979EA63E3F4DC19AA /* AppIcon-120.png */,
+				ED690E0758914C704D661C26 /* AppIcon-180.png */,
+				B2796194D66A4592F7ED7073 /* AppIcon60x60@2x.png */,
+				CED262CECBD61EED212257EC /* AppIcon60x60@3x.png */,
+			);
+			name = Resources;
+			sourceTree = "<group>";
+		};
+		9567E686749BE1F67188D39D /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				25B9C983DCC54E9CD0CD87F3 /* Info-App.plist */,
+				87185C4A5DF891C7B91814E4 /* Info-BroadcastExtension.plist */,
+				LA0200040000000000000001 /* Info-LiveActivityExtension.plist */,
+				LA0200060000000000000001 /* Signing.xcconfig */,
+			);
+			name = Config;
+			sourceTree = "<group>";
+		};
+		547D009064F7C3F13BEF3460 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A6F7AD4CFAD5548933155809 /* Disbot.app */,
+				6885C64BD404814ED46843BC /* DisbotBroadcast.appex */,
+				LA0200050000000000000001 /* DisbotLiveActivity.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		6B32D96681D4CCFA6DDCAD0F /* Disbot */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5505F9AF814A7F0992DE2402 /* Build configuration list for PBXNativeTarget "Disbot" */;
+			buildPhases = (
+				33DBE21FFEC4D7631E4F9273 /* Sources */,
+				EF4514EEB7D017B9291846EE /* Frameworks */,
+				015916E0E72C2E5C03A51AD6 /* Resources */,
+				0B45A4956EB4086F3AB39308 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				4A56928A4BDF7FC0AD7181E4 /* PBXTargetDependency */,
+				LA0600010000000000000001 /* PBXTargetDependency */,
+			);
+			name = Disbot;
+			productName = Disbot;
+			productReference = A6F7AD4CFAD5548933155809 /* Disbot.app */;
+			productType = "com.apple.product-type.application";
+		};
+		320852F14CF41BDD1927DBD0 /* DisbotBroadcast */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 3D5B5193CF8AC4E310989886 /* Build configuration list for PBXNativeTarget "DisbotBroadcast" */;
+			buildPhases = (
+				FA6E6669B92535341B26FC53 /* Sources */,
+				459542813EB6ED90B1933E75 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = DisbotBroadcast;
+			productName = DisbotBroadcast;
+			productReference = 6885C64BD404814ED46843BC /* DisbotBroadcast.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		LA0700010000000000000001 /* DisbotLiveActivity */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = LA1000010000000000000001 /* Build configuration list for PBXNativeTarget "DisbotLiveActivity" */;
+			buildPhases = (
+				LA0800010000000000000001 /* Sources */,
+				LA0400010000000000000001 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = DisbotLiveActivity;
+			productName = DisbotLiveActivity;
+			productReference = LA0200050000000000000001 /* DisbotLiveActivity.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		46F86FAA6BBF9AC94A7E4595 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					6B32D96681D4CCFA6DDCAD0F = {
+						ProvisioningStyle = Automatic;
+					};
+					320852F14CF41BDD1927DBD0 = {
+						ProvisioningStyle = Automatic;
+					};
+					LA0700010000000000000001 = {
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = AD8DC1A475C1871509FE9877 /* Build configuration list for PBXProject "Disbot" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = zh_CN;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				zh_CN,
+				en,
+			);
+			mainGroup = 518DA81DB9B99529C0C0AEBE;
+			productRefGroup = 547D009064F7C3F13BEF3460 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				6B32D96681D4CCFA6DDCAD0F /* Disbot */,
+				320852F14CF41BDD1927DBD0 /* DisbotBroadcast */,
+				LA0700010000000000000001 /* DisbotLiveActivity */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		015916E0E72C2E5C03A51AD6 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				79271FE716EA5C9F89126A77 /* AppIcon-1024.png in Resources */,
+				6A2B02EC5845A74F9AAB9CC9 /* AppIcon-120.png in Resources */,
+				90E2D080BCF3D0F9D7C7A236 /* AppIcon-180.png in Resources */,
+				2326D626587CC79A9780411A /* AppIcon60x60@2x.png in Resources */,
+				90D9A96D9B750F45CD3EE4C6 /* AppIcon60x60@3x.png in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		33DBE21FFEC4D7631E4F9273 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C2B3DE0B045171C1FFC344DC /* main.swift in Sources */,
+				04031BE93046660BA6333CBC /* AWDLConsumerClient.swift in Sources */,
+				B1E49A1C2D3F405162738495 /* BLEInAppPairer.swift in Sources */,
+				LA0100010000000000000001 /* DisbotLiveActivityAttributes.swift in Sources */,
+				LA0100040000000000000001 /* DisbotLiveStatusCoordinator.swift in Sources */,
+				DA7C51C06F87329426A7213C /* DisbotStore.swift in Sources */,
+				22C674FFFE3C857320746E26 /* MacScreenPiPController.swift in Sources */,
+				A8CC15B8E2F62B1BD38697EC /* Models.swift in Sources */,
+				6CF722E628C3E7415C1E34CE /* ChatDetailView.swift in Sources */,
+				81F78529FB807D6BB2A02BB4 /* ConsumerControlTabView.swift in Sources */,
+				C4B7FE3B033078E67FF6EB8B /* DesignSystem.swift in Sources */,
+				F5ABD6792B6C420C3F4F314C /* InboxTabView.swift in Sources */,
+				78477A01163C76F3013B71DE /* MacRemoteTabView.swift in Sources */,
+				C40715CE9C4F66C357599695 /* PairingView.swift in Sources */,
+				F2BD36D93122D747A77968E9 /* RootView.swift in Sources */,
+				27853BE6DDE0030085E78817 /* ThreadsTabView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FA6E6669B92535341B26FC53 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B8B0C0F2FA3307B31D72605C /* SampleHandler.swift in Sources */,
+				LA0100020000000000000001 /* DisbotLiveActivityAttributes.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		LA0800010000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				LA0100050000000000000001 /* DisbotLiveActivityWidget.swift in Sources */,
+				LA0100030000000000000001 /* DisbotLiveActivityAttributes.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		4A56928A4BDF7FC0AD7181E4 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 320852F14CF41BDD1927DBD0 /* DisbotBroadcast */;
+			targetProxy = 6332FA84B7BDEC43CA23DF4F /* PBXContainerItemProxy */;
+		};
+		LA0600010000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = LA0700010000000000000001 /* DisbotLiveActivity */;
+			targetProxy = LA0300010000000000000001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		FB29163AA6A7A468EE83A1F9 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = LA0200060000000000000001 /* Signing.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0.0;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		E179E762D6A9D7BDD641A952 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = LA0200060000000000000001 /* Signing.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0.0;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		3D8462AD7BD39EEE6A5EE182 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				EXECUTABLE_NAME = Disbot;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Config/Info-App.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Disbot;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = com.disbot.ios;
+				PRODUCT_MODULE_NAME = DisbotIOS;
+				PRODUCT_NAME = Disbot;
+			};
+			name = Debug;
+		};
+		0FBE5C58E068E2E7233DC656 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				EXECUTABLE_NAME = Disbot;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Config/Info-App.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Disbot;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = com.disbot.ios;
+				PRODUCT_MODULE_NAME = DisbotIOS;
+				PRODUCT_NAME = Disbot;
+			};
+			name = Release;
+		};
+		813D871427EBC7FED0615C9D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				EXECUTABLE_NAME = DisbotBroadcast;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Config/Info-BroadcastExtension.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = com.disbot.ios.broadcast;
+				PRODUCT_MODULE_NAME = DisbotBroadcast;
+				PRODUCT_NAME = DisbotBroadcast;
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		167A9ADF7009EBAA2D673945 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				EXECUTABLE_NAME = DisbotBroadcast;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Config/Info-BroadcastExtension.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = com.disbot.ios.broadcast;
+				PRODUCT_MODULE_NAME = DisbotBroadcast;
+				PRODUCT_NAME = DisbotBroadcast;
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+		LA0900010000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				EXECUTABLE_NAME = DisbotLiveActivity;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Config/Info-LiveActivityExtension.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = com.disbot.ios.liveactivity;
+				PRODUCT_MODULE_NAME = DisbotLiveActivity;
+				PRODUCT_NAME = DisbotLiveActivity;
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		LA0900020000000000000001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				EXECUTABLE_NAME = DisbotLiveActivity;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Config/Info-LiveActivityExtension.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = com.disbot.ios.liveactivity;
+				PRODUCT_MODULE_NAME = DisbotLiveActivity;
+				PRODUCT_NAME = DisbotLiveActivity;
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		AD8DC1A475C1871509FE9877 /* Build configuration list for PBXProject "Disbot" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FB29163AA6A7A468EE83A1F9 /* Debug */,
+				E179E762D6A9D7BDD641A952 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		5505F9AF814A7F0992DE2402 /* Build configuration list for PBXNativeTarget "Disbot" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				3D8462AD7BD39EEE6A5EE182 /* Debug */,
+				0FBE5C58E068E2E7233DC656 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		3D5B5193CF8AC4E310989886 /* Build configuration list for PBXNativeTarget "DisbotBroadcast" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				813D871427EBC7FED0615C9D /* Debug */,
+				167A9ADF7009EBAA2D673945 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		LA1000010000000000000001 /* Build configuration list for PBXNativeTarget "DisbotLiveActivity" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				LA0900010000000000000001 /* Debug */,
+				LA0900020000000000000001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 46F86FAA6BBF9AC94A7E4595 /* Project object */;
+}
